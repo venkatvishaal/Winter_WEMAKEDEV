@@ -8,8 +8,8 @@ import { deviceId } from "./schemas.ts";
 export const WRITES_PER_WINDOW = 10;
 const WINDOW_MS = 10 * 60_000;
 
-/** Count one write in this 10 minute bucket. False once the phone is over the limit. */
-export async function countWrite(kind: string, hash: string, now: Date): Promise<boolean> {
+/** Count one write in this 10 minute bucket. False once the caller is over `max`. */
+export async function countWrite(kind: string, hash: string, now: Date, max = WRITES_PER_WINDOW): Promise<boolean> {
   const bucket = Math.floor(now.getTime() / WINDOW_MS);
   try {
     await db.send(
@@ -21,7 +21,7 @@ export async function countWrite(kind: string, hash: string, now: Date): Promise
         ExpressionAttributeNames: { "#c": "count" },
         ExpressionAttributeValues: {
           ":one": 1,
-          ":max": WRITES_PER_WINDOW,
+          ":max": max,
           ":exp": Math.floor(((bucket + 2) * WINDOW_MS) / 1000),
         },
       }),

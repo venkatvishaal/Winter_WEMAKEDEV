@@ -111,6 +111,15 @@ Resources:
         PostFlag:
           Type: HttpApi
           Properties: { Path: "/reports/{id}/flags", Method: POST }
+        CrewSession:
+          Type: HttpApi
+          Properties: { Path: /crew/session, Method: POST }
+        CrewList:
+          Type: HttpApi
+          Properties: { Path: /crew/list, Method: GET }
+        CrewClear:
+          Type: HttpApi
+          Properties: { Path: "/crew/reports/{id}/clear", Method: POST }
 
   WindFunction:
     Type: AWS::Serverless::Function

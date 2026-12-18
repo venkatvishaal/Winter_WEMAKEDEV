@@ -25,17 +25,19 @@ function reasonFor(type: "cut" | "photo", status: Status): Reason | null {
 }
 
 /**
- * Stretches for the rider map, best first. Cleared, gone and hidden reports are left out.
+ * Stretches for the rider map, best first. Cleared reports are left out, and so are gone and hidden
+ * ones unless `keepFlagged` (the crew list), where they rank last as `gone` or `hidden`.
  * `info` gives the name and flyover flag for each stretch id (from data/roads.json).
  */
 export function buildStretches(
   reports: RankInput[],
   info: (stretchId: string) => { name: string; isFlyover: boolean } | undefined,
   now: Date,
+  { keepFlagged = false } = {},
 ): RankedStretch[] {
   const open = reports
     .map((r) => ({ r, status: effectiveStatus(r, now) }))
-    .filter(({ status }) => status !== "cleared" && status !== "gone" && status !== "hidden");
+    .filter(({ status }) => status !== "cleared" && (keepFlagged || (status !== "gone" && status !== "hidden")));
   const confirmedPhotos = open
     .filter(({ r, status }) => r.type === "photo" && status === "confirmed")
     .map(({ r }) => r);

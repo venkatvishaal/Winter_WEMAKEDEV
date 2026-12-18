@@ -14,6 +14,8 @@ export type ReportItem = Omit<Report, "mine" | "photoUrl"> & {
   photoKey?: string;
   lastStillAt?: string | null;
   clearedAt?: string | null;
+  minutesToClear?: number;
+  afterPhotoKey?: string;
   expireAt: number;
 };
 

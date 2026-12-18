@@ -22,9 +22,14 @@ export async function shrinkPhoto(file: File): Promise<Blob> {
   );
 }
 
-/** Upload straight to S3 with the signed form. Returns the photo key to send with the report. */
-export async function uploadPhoto(space: Space, photo: Blob, onProgress: (percent: number) => void): Promise<string> {
-  const { url, fields, photoKey } = await getUploadForm(space);
+/** Upload straight to S3 with the signed form. Returns the photo key. A crew token makes it an "after" photo. */
+export async function uploadPhoto(
+  space: Space,
+  photo: Blob,
+  onProgress: (percent: number) => void,
+  crewToken?: string,
+): Promise<string> {
+  const { url, fields, photoKey } = await getUploadForm(space, crewToken);
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   form.append("file", photo);

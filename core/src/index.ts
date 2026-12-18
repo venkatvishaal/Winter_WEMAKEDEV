@@ -1,3 +1,4 @@
+export { type ClearInput, minutesToClear } from "./crew.ts";
 export { distanceM, PIN_MAX_FROM_PHONE_M } from "./geo.ts";
 export { buildStretches, mergeSameName, type RankedStretch, type RankInput, rankStretches } from "./rank.ts";
 export { effectiveStatus, type StatusInput } from "./status.ts";

@@ -8,6 +8,9 @@ const istTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hou
 export function statusWords(r: Report): string {
   if (r.status === "confirmed") return r.type === "photo" ? "Photo confirmed" : "Seen again by a rider";
   if (r.status === "unchecked") return "Not checked lately";
+  if (r.status === "gone") return "Reported gone";
+  if (r.status === "hidden") return "Flagged";
+  if (r.status === "cleared") return "Cleared by crew";
   return r.type === "photo" ? "Photo posted, not confirmed yet" : "String may have fallen here";
 }
 

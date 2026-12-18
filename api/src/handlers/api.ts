@@ -1,4 +1,5 @@
 import { type ApiEvent, fail, type Reply } from "../lib/http.ts";
+import { clearReport, crewList, postSession } from "../routes/crew.ts";
 import { health } from "../routes/health.ts";
 import { map } from "../routes/map.ts";
 import { postReport } from "../routes/reports.ts";
@@ -16,6 +17,9 @@ const routes: Record<string, Route> = {
   "POST /uploads": postUpload,
   "POST /reports/{id}/votes": postVote,
   "POST /reports/{id}/flags": postFlag,
+  "POST /crew/session": postSession,
+  "GET /crew/list": crewList,
+  "POST /crew/reports/{id}/clear": clearReport,
 };
 
 export async function handler(event: ApiEvent): Promise<Reply> {

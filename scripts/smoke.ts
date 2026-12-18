@@ -157,6 +157,43 @@ const photoKeys: string[] = [];
   check("Flag from a third phone", flag.status === 200);
 }
 
+// Crew: the passcode comes from CREW_PASSCODE and is never printed. One sign-in try per run (limit is 5 in 10 minutes).
+{
+  const noToken = await fetch(`${BASE}/crew/list?space=demo`);
+  check("GET /crew/list without a token is 401", noToken.status === 401);
+  const passcode = process.env.CREW_PASSCODE;
+  if (!passcode) check("Crew sign-in", false, "set CREW_PASSCODE to run the crew checks");
+  else {
+    const signIn = await fetch(`${BASE}/crew/session`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ passcode }),
+    });
+    const { token } = await signIn.json();
+    check("POST /crew/session", signIn.status === 200 && typeof token === "string", `status ${signIn.status}`);
+    const crew = { ...headers, authorization: `Bearer ${token}` };
+    const list = await (await fetch(`${BASE}/crew/list?space=demo`, { headers: crew })).json();
+    const row = list.stretches?.find((s: { reports: { id: string }[] }) => s.reports.some((r) => r.id === report?.id));
+    check(
+      "GET /crew/list ranks the new cut",
+      typeof row?.rank === "number",
+      `rank ${row?.rank} of ${list.stretches?.length}`,
+    );
+    const clear = () =>
+      fetch(`${BASE}/crew/reports/${report?.id}/clear`, { method: "POST", headers: crew, body: "{}" });
+    const first = await clear();
+    const cleared = (await first.json()).report;
+    check(
+      "POST clear",
+      first.status === 200 && cleared?.status === "cleared",
+      `minutesToClear ${cleared?.minutesToClear}`,
+    );
+    check("Second clear is 409 closed", (await clear()).status === 409);
+    const map = await (await fetch(`${BASE}/map?space=demo`, { headers })).json();
+    check("Cleared cut is off the rider map", !map.reports?.some((r: { id: string }) => r.id === report?.id));
+  }
+}
+
 const ddb = (...args: string[]) => execFileSync("aws", ["dynamodb", ...args, "--region", region]).toString();
 for (const id of made) {
   try {

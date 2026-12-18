@@ -14,14 +14,18 @@ const POLL_MS = 4000;
 const LOCATION_NEEDED = "Turn on location to post. The pin must be within 1 km of your phone.";
 const space: Space = new URLSearchParams(location.search).get("space") === "demo" ? "demo" : "live";
 
-const istTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
+export const istTime = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+});
 
-function ago(iso: string, now: string): string {
+export function ago(iso: string, now: string): string {
   const min = Math.max(0, Math.round((Date.parse(now) - Date.parse(iso)) / 60000));
   return min < 1 ? "just now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ${min % 60} min ago`;
 }
 
-const REASON_WORDS: Record<Reason, string> = {
+export const REASON_WORDS: Record<Reason, string> = {
   confirmed_photo: "Photo confirmed",
   new_photo: "Photo posted, not confirmed yet",
   wind_strip: "String may have fallen here",
@@ -43,7 +47,7 @@ function windText(w: Wind | null): string {
   return `Wind ${w.speedMs.toFixed(1)} m/s from ${COMPASS[Math.round(w.fromDeg / 45) % 8]}, ${istTime.format(new Date(w.at))} IST`;
 }
 
-const collection = <T,>(features: T[]) => ({ type: "FeatureCollection" as const, features });
+export const collection = <T,>(features: T[]) => ({ type: "FeatureCollection" as const, features });
 
 function stripsGeoJSON(reports: Report[]) {
   return collection(
@@ -55,7 +59,7 @@ function stripsGeoJSON(reports: Report[]) {
   );
 }
 
-function hitsGeoJSON(stretches: MapStretch[]) {
+export function hitsGeoJSON(stretches: MapStretch[]) {
   return collection(stretches.map((s) => ({ type: "Feature" as const, properties: { id: s.id }, geometry: s.lines })));
 }
 

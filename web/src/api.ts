@@ -25,13 +25,27 @@ export function deviceId(): string {
   return id;
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+/** An API error with its status, so the crew screen can tell a lapsed sign-in (401) from the rest. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function call<T>(path: string, init?: RequestInit, token?: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { "content-type": "application/json", "x-device-id": deviceId() },
+    headers: {
+      "content-type": "application/json",
+      "x-device-id": deviceId(),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
   });
   const body = await res.json();
-  if (!res.ok) throw new Error(body?.error?.message ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(body?.error?.message ?? `Request failed (${res.status})`, res.status);
   return body as T;
 }
 
@@ -56,11 +70,13 @@ export const postCut = (input: CutInput) =>
 export const getRoadsNear = (lat: number, lon: number) =>
   call<{ roads: NearRoad[] }>(`/roads/near?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`);
 
-export const getUploadForm = (space: Space) =>
-  call<{ url: string; fields: Record<string, string>; photoKey: string }>("/uploads", {
-    method: "POST",
-    body: JSON.stringify({ space, purpose: "before" }),
-  });
+/** A crew token makes it an "after" photo. */
+export const getUploadForm = (space: Space, crewToken?: string) =>
+  call<{ url: string; fields: Record<string, string>; photoKey: string }>(
+    "/uploads",
+    { method: "POST", body: JSON.stringify({ space, purpose: crewToken ? "after" : "before" }) },
+    crewToken,
+  );
 
 export interface PhotoInput {
   space: Space;
@@ -79,3 +95,22 @@ export const postVote = (id: string, vote: "still" | "gone", device: Device) =>
 
 export const postFlag = (id: string) =>
   call<{ report: Report }>(`/reports/${id}/flags`, { method: "POST", body: "{}" });
+
+/** A stretch on the crew list: its rank and every open report, gone and flagged ones included. */
+export interface CrewStretch extends MapStretch {
+  rank: number;
+  reports: Report[];
+}
+
+export const crewSignIn = (passcode: string) =>
+  call<{ token: string; expiresAt: string }>("/crew/session", { method: "POST", body: JSON.stringify({ passcode }) });
+
+export const getCrewList = (space: Space, token: string) =>
+  call<{ serverTime: string; stretches: CrewStretch[] }>(`/crew/list?space=${space}`, undefined, token);
+
+export const clearReport = (id: string, token: string, photoKey?: string) =>
+  call<{ report: Report }>(
+    `/crew/reports/${id}/clear`,
+    { method: "POST", body: JSON.stringify(photoKey ? { photoKey } : {}) },
+    token,
+  );

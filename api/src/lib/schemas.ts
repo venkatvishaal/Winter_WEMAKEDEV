@@ -48,3 +48,12 @@ export const point = z.object({
   lat: z.coerce.number().min(-90).max(90),
   lon: z.coerce.number().min(-180).max(180),
 });
+
+export const crewSession = z.strictObject({ passcode: z.string().min(1).max(200) });
+
+export const clear = z.strictObject({
+  photoKey: z
+    .string()
+    .regex(/^(live|demo)\/after\/[0-9A-Z]{26}\.jpg$/)
+    .optional(),
+});

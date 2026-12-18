@@ -1,4 +1,5 @@
 import { ulid } from "ulid";
+import { requireCrew } from "../lib/crew.ts";
 import { type ApiEvent, fail, json, type Reply, readBody } from "../lib/http.ts";
 import { startWrite } from "../lib/limits.ts";
 import { uploadForm } from "../lib/photos.ts";
@@ -10,10 +11,12 @@ export async function postUpload(event: ApiEvent, now: Date): Promise<Reply> {
   if ("reply" in start) return start.reply;
   const input = upload.safeParse(readBody(event));
   if (!input.success) return fail(400, "invalid_input", input.error.issues[0]?.message ?? "Invalid body");
-  // shortcut: crew tokens arrive in phase 04; until then nobody may upload an "after" photo.
-  if (input.data.purpose === "after") return fail(401, "crew_sign_in", "Crew sign-in needed");
+  if (input.data.purpose === "after") {
+    const denied = await requireCrew(event, now);
+    if (denied) return denied;
+  }
 
-  const photoKey = `${input.data.space}/before/${ulid(now.getTime())}.jpg`;
+  const photoKey = `${input.data.space}/${input.data.purpose}/${ulid(now.getTime())}.jpg`;
   const { url, fields } = await uploadForm(photoKey);
   return json(200, { url, fields, photoKey });
 }

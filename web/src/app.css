@@ -383,3 +383,106 @@ progress {
   width: 100%;
   height: 12px;
 }
+
+/* Crew screen: the order is the point, so the rank is large. The map sits beside the list from 820 px. */
+.crew {
+  display: grid;
+  grid-template: "top" auto "list" 1fr / 1fr;
+  height: 100%;
+}
+
+.crew .map-wrap {
+  display: none;
+}
+
+@media (min-width: 820px) {
+  .crew {
+    grid-template: "top top" auto "list map" 1fr / 360px 1fr;
+  }
+
+  .crew .map-wrap {
+    display: block;
+  }
+}
+
+.crew .top button.link {
+  width: auto;
+  min-height: 0;
+  margin-left: auto;
+  border: 0;
+}
+
+.crew .list {
+  border-top: 0;
+}
+
+.crew ol,
+.crew-body ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rank {
+  min-width: 2ch;
+  font-size: 40px;
+  line-height: 44px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.crew-body {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.crew-row.selected {
+  background: var(--ground);
+}
+
+.crew-row.unchecked .rank,
+.crew-row.gone .rank,
+.crew-row.hidden .rank {
+  color: var(--muted);
+}
+
+.crew-report {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #d5dde5;
+}
+
+.crew-report > :only-child {
+  grid-column: 1 / -1;
+}
+
+.crew-sign-in {
+  max-width: 360px;
+  margin: 0 auto;
+  padding: 32px 16px;
+}
+
+.crew-sign-in form {
+  display: grid;
+  gap: 12px;
+}
+
+.crew-sign-in label {
+  display: grid;
+  gap: 4px;
+}
+
+.crew-sign-in input {
+  min-height: 48px;
+  font: inherit;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+}
+
+.crew-sign-in .heading {
+  padding: 0 0 8px;
+}

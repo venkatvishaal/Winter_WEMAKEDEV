@@ -21,6 +21,7 @@ export interface ApiEvent {
   queryStringParameters?: Record<string, string | undefined>;
   pathParameters?: Record<string, string | undefined>;
   body?: string;
+  requestContext?: { http?: { sourceIp?: string } };
   isBase64Encoded?: boolean;
 }
 
