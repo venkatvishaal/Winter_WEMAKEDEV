@@ -1,0 +1,13 @@
+{
+  "name": "@manja/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@turf/boolean-intersects": "7.5.1",
+    "@turf/boolean-point-in-polygon": "7.5.1",
+    "@turf/helpers": "7.5.1"
+  }
+}

@@ -1,0 +1,77 @@
+[
+  {
+    "stretchId": "flyover-sitabuldi",
+    "name": "Adivasi Gowari Smarak flyover (Sitabuldi)",
+    "osmWayIds": []
+  },
+  {
+    "stretchId": "flyover-sakkardara",
+    "name": "Sakkardara flyover",
+    "osmWayIds": [503941673, 1547574160, 1547570229, 1547570230]
+  },
+  {
+    "stretchId": "flyover-dighori",
+    "name": "Dighori flyover",
+    "osmWayIds": [1547574166, 1547574162, 1547574163, 1547574164, 1547574165]
+  },
+  {
+    "stretchId": "flyover-kamptee-road",
+    "name": "LIC to Sai Mandir flyover on Kamptee Road",
+    "osmWayIds": [503514603]
+  },
+  {
+    "stretchId": "flyover-kadbi-chowk",
+    "name": "Kadbi Chowk to Sadar Aakar Building flyover",
+    "osmWayIds": []
+  },
+  {
+    "stretchId": "flyover-dahi-bazaar",
+    "name": "Dahi Bazaar flyover",
+    "osmWayIds": []
+  },
+  {
+    "stretchId": "flyover-mehdibagh",
+    "name": "Mehdibagh flyover",
+    "osmWayIds": []
+  },
+  {
+    "stretchId": "flyover-ramjhula",
+    "name": "Ramjhula flyover (Jaistambh Chowk to LIC Square)",
+    "osmWayIds": []
+  },
+  {
+    "stretchId": "flyover-kalpana-talkies",
+    "name": "Kalpana Talkies Chowk to Mankapur flyover",
+    "osmWayIds": []
+  },
+  {
+    "stretchId": "flyover-sadar",
+    "name": "Sadar flyover (Katol Road to Mankapur)",
+    "osmWayIds": []
+  },
+  {
+    "stretchId": "flyover-manish-nagar",
+    "name": "Manish Nagar flyover on Wardha Road",
+    "osmWayIds": []
+  },
+  {
+    "stretchId": "flyover-wadi",
+    "name": "Wadi flyover (Naka No. 10 to Wadi police station)",
+    "osmWayIds": [1304766965, 1304766966]
+  },
+  {
+    "stretchId": "flyover-kawrapeth",
+    "name": "Kawrapeth flyover",
+    "osmWayIds": []
+  },
+  {
+    "stretchId": "flyover-pardi",
+    "name": "Pardi flyover",
+    "osmWayIds": [1219552800, 1219552801]
+  },
+  {
+    "stretchId": "flyover-lakadganj",
+    "name": "Harihar Mandir Lakadganj flyover",
+    "osmWayIds": []
+  }
+]

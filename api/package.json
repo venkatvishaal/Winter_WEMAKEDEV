@@ -1,0 +1,16 @@
+{
+  "name": "@manja/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/handlers/*.ts --bundle --platform=node --target=node24 --format=esm --outdir=dist --out-extension:.js=.mjs"
+  },
+  "dependencies": {
+    "@manja/core": "*",
+    "ulid": "3.0.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
