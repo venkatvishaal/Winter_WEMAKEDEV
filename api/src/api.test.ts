@@ -1,7 +1,7 @@
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
-import { DynamoDBDocumentClient, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { mockClient } from "aws-sdk-client-mock";
-import { beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { handler } from "./handlers/api.ts";
 
 const ddb = mockClient(DynamoDBDocumentClient);
@@ -13,6 +13,19 @@ beforeEach(() => {
   ssm.reset();
   ssm.on(GetParameterCommand).resolves({ Parameter: { Value: "test-salt-not-real" } });
   ddb.on(PutCommand).resolves({});
+  ddb.on(GetCommand).resolves({ Item: savedWind(10) });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+// Labelled test data: saved wind from the west, `minutesOld` before now. Not real weather.
+const savedWind = (minutesOld: number) => ({
+  pk: "W#nagpur",
+  sk: "latest",
+  speedMs: 3,
+  fromDeg: 270,
+  at: new Date(Date.now() - minutesOld * 60_000).toISOString(),
+  lat: 21.1458,
+  lon: 79.0882,
 });
 
 const post = (body: unknown, headers: Record<string, string> = { "x-device-id": DEVICE }) =>
@@ -20,11 +33,14 @@ const post = (body: unknown, headers: Record<string, string> = { "x-device-id": 
 
 const cut = { space: "demo", type: "cut", lat: 21.1458, lon: 79.0882, height: "medium" };
 
-test("a valid kite cut returns 201 with no strip yet and is saved once", async () => {
+test("a valid kite cut returns 201 with a strip from fresh saved wind and is saved once", async () => {
   const res = await post(cut);
   expect(res.statusCode).toBe(201);
   const { report } = JSON.parse(res.body);
-  expect(report).toMatchObject({ space: "demo", type: "cut", status: "new", mine: true, strip: null, stretchIds: [] });
+  expect(report).toMatchObject({ space: "demo", type: "cut", status: "new", mine: true });
+  expect(report.wind).toMatchObject({ speedMs: 3, fromDeg: 270, source: "saved" });
+  expect(report.strip).toMatchObject({ kind: "sector", driftM: 75, lengthM: 127.5, halfAngleDeg: 20 });
+  expect(Array.isArray(report.stretchIds)).toBe(true);
   expect(report.id).toMatch(/^\d{8}-[0-9A-Z]{26}$/);
   expect(report.reporterHash).toBeUndefined();
   const saved = ddb.commandCalls(PutCommand)[0]?.args[0].input.Item;
@@ -72,7 +88,7 @@ test("map returns saved reports without device hashes, mine only for the poster"
   const res = await handler({ routeKey: "GET /map", headers: {}, queryStringParameters: { space: "demo" } });
   expect(res.statusCode).toBe(200);
   const body = JSON.parse(res.body);
-  expect(body.reports[0]).toEqual({ id: "20261219-01KCX", mine: false });
+  expect(body.reports[0]).toEqual({ id: "20261219-01KCX", mine: false, status: "unchecked", stretchIds: [] });
   expect(ddb.commandCalls(QueryCommand)).toHaveLength(2); // today and yesterday in IST
 });
 
@@ -81,4 +97,54 @@ test("a database failure returns 500 server_error with no details", async () => 
   const res = await post(cut);
   expect(res.statusCode).toBe(500);
   expect(res.body).not.toContain("secret internal detail");
+});
+
+// docs/TESTING.md "Failed dependency" rows: the forecast address points at a closed port.
+test("forecast down with saved wind 1 hour old: 201, wind.source saved with its time", async () => {
+  vi.stubEnv("WIND_URL", "https://127.0.0.1:9");
+  const saved = savedWind(60);
+  ddb.on(GetCommand).resolves({ Item: saved });
+  const res = await post(cut);
+  expect(res.statusCode).toBe(201);
+  const { report } = JSON.parse(res.body);
+  expect(report.wind).toEqual({ speedMs: 3, fromDeg: 270, at: saved.at, source: "saved" });
+  expect(report.strip.kind).toBe("sector");
+});
+
+test("forecast down and no saved wind: 201, circle, wind unknown", async () => {
+  vi.stubEnv("WIND_URL", "https://127.0.0.1:9");
+  ddb.on(GetCommand).resolves({});
+  const res = await post(cut);
+  expect(res.statusCode).toBe(201);
+  const { report } = JSON.parse(res.body);
+  expect(report.wind.source).toBe("none");
+  expect(report.strip).toMatchObject({ kind: "circle", lengthM: 75 });
+});
+
+test("a cut upwind of Sadar flyover lists it, and /map ranks it with its hit lines", async () => {
+  // About 60 m west of a Sadar flyover segment, with wind from the west (saved, labelled test data).
+  const { roads } = await import("./lib/roads.ts");
+  const seg = roads.find((s) => s.stretchId === "flyover-sadar");
+  const [lon, lat] = seg?.coords[0] ?? [0, 0];
+  const res = await post({ ...cut, lat, lon: lon - 0.00058 });
+  const { report } = JSON.parse(res.body);
+  expect(report.stretchIds).toContain("flyover-sadar");
+
+  const stored = ddb.commandCalls(PutCommand)[0]?.args[0].input.Item;
+  ddb.on(QueryCommand).resolves({ Items: [] });
+  ddb
+    .on(QueryCommand, { ExpressionAttributeValues: { ":pk": stored?.pk } })
+    .resolves({ Items: stored ? [stored] : [] });
+  const map = JSON.parse(
+    (await handler({ routeKey: "GET /map", headers: {}, queryStringParameters: { space: "demo" } })).body,
+  );
+  expect(map.windStatus).toMatchObject({ speedMs: 3, fromDeg: 270, source: "saved" });
+  const sadar = map.stretches.find((s: { id: string }) => s.id === "flyover-sadar");
+  expect(sadar).toMatchObject({
+    name: expect.any(String),
+    isFlyover: true,
+    reason: "wind_strip",
+    reportIds: [report.id],
+  });
+  expect(sadar.lines.coordinates.length).toBeGreaterThan(0);
 });

@@ -1,4 +1,4 @@
-import type { Report, Space, Stretch, Wind } from "@manja/core";
+import type { Height, Report, Space, Stretch, Wind } from "@manja/core";
 
 const BASE = import.meta.env.VITE_API_URL as string;
 
@@ -6,7 +6,13 @@ export interface MapReply {
   serverTime: string;
   windStatus: Wind | null;
   reports: Report[];
-  stretches: Stretch[];
+  stretches: MapStretch[];
+}
+
+/** A stretch on /map, with the road segments a strip touched (GeoJSON [lon, lat]). */
+export interface MapStretch extends Stretch {
+  firstReportAt: string;
+  lines: { type: "MultiLineString"; coordinates: [number, number][][] };
 }
 
 /** A random id kept in this browser. The server only stores a salted hash of it. */
@@ -35,6 +41,7 @@ export interface CutInput {
   space: Space;
   lat: number;
   lon: number;
+  height: Height;
   device?: { lat: number; lon: number; accuracyM: number };
 }
 

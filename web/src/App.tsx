@@ -1,9 +1,9 @@
-import type { Report, Space } from "@manja/core";
+import type { Height, Reason, Report, Space, Strip, Wind } from "@manja/core";
 import { type GeoJSONSource, Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type CutInput, getMap, type MapReply, postCut } from "./api.ts";
+import { type CutInput, getMap, type MapReply, type MapStretch, postCut } from "./api.ts";
 
 setWorkerUrl(workerUrl);
 
@@ -18,6 +18,85 @@ const istTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hou
 function ago(iso: string, now: string): string {
   const min = Math.max(0, Math.round((Date.parse(now) - Date.parse(iso)) / 60000));
   return min < 1 ? "just now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ${min % 60} min ago`;
+}
+
+const REASON_WORDS: Record<Reason, string> = {
+  confirmed_photo: "Photo confirmed",
+  new_photo: "Photo posted, not confirmed yet",
+  wind_strip: "String may have fallen here",
+  unchecked: "Not checked lately",
+  gone: "Reported gone",
+  hidden: "Flagged",
+};
+const HEIGHTS: { value: Height; label: string }[] = [
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+];
+const WIND_UNKNOWN = "Wind unknown. Showing the area around the pin.";
+const SWEEP_MS = 600;
+const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
+function windText(w: Wind | null): string {
+  if (!w || w.source === "none") return "Wind unknown";
+  return `Wind ${w.speedMs.toFixed(1)} m/s from ${COMPASS[Math.round(w.fromDeg / 45) % 8]}, ${istTime.format(new Date(w.at))} IST`;
+}
+
+const collection = <T,>(features: T[]) => ({ type: "FeatureCollection" as const, features });
+
+function stripsGeoJSON(reports: Report[]) {
+  return collection(
+    reports.flatMap((r) =>
+      r.strip
+        ? [{ type: "Feature" as const, properties: { faded: r.status === "unchecked" }, geometry: r.strip.polygon }]
+        : [],
+    ),
+  );
+}
+
+function hitsGeoJSON(stretches: MapStretch[]) {
+  return collection(stretches.map((s) => ({ type: "Feature" as const, properties: { id: s.id }, geometry: s.lines })));
+}
+
+/** Fine diagonal kite-yellow threads on a clear background, used as the strip fill. */
+function threadPattern(): ImageData {
+  const size = 12;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const g = c.getContext("2d") as CanvasRenderingContext2D;
+  g.strokeStyle = "#FFB000";
+  g.lineWidth = 2;
+  for (const o of [-size, 0, size]) {
+    g.beginPath();
+    g.moveTo(o, size);
+    g.lineTo(o + size, 0);
+    g.stroke();
+  }
+  return g.getImageData(0, 0, size, size);
+}
+
+/** The strip grows out from the pin once, in the wind direction. */
+function sweep(map: MapLibreMap, strip: Strip, pin: [number, number]) {
+  const src = map.getSource("sweep") as GeoJSONSource | undefined;
+  if (!src || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const start = performance.now();
+  const frame = (t: number) => {
+    const k = Math.min(1, (t - start) / SWEEP_MS);
+    const ring = (strip.polygon.coordinates[0] ?? []).map(([x, y]) => [
+      pin[0] + k * (x - pin[0]),
+      pin[1] + k * (y - pin[1]),
+    ]);
+    src.setData(
+      collection(
+        k < 1
+          ? [{ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [ring] } }]
+          : [],
+      ),
+    );
+    if (k < 1) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 }
 
 function pinsGeoJSON(reports: Report[]) {
@@ -42,6 +121,7 @@ export function App() {
   const [offline, setOffline] = useState(false);
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
   const [message, setMessage] = useState<string | null>(null);
+  const [height, setHeight] = useState<Height>("medium");
 
   const refresh = useCallback(async () => {
     try {
@@ -64,6 +144,41 @@ export function App() {
       zoom: 13,
     });
     map.on("load", () => {
+      map.addImage("thread", threadPattern());
+      for (const id of ["strips", "sweep", "hits"]) map.addSource(id, { type: "geojson", data: collection([]) });
+      map.addLayer({
+        id: "strips-fill",
+        type: "fill",
+        source: "strips",
+        paint: { "fill-pattern": "thread", "fill-opacity": ["case", ["get", "faded"], 0.45, 1] },
+      });
+      map.addLayer({
+        id: "strips-edge",
+        type: "line",
+        source: "strips",
+        paint: { "line-color": "#10233F", "line-width": 2, "line-opacity": ["case", ["get", "faded"], 0.45, 1] },
+      });
+      map.addLayer({ id: "sweep-fill", type: "fill", source: "sweep", paint: { "fill-pattern": "thread" } });
+      map.addLayer({
+        id: "sweep-edge",
+        type: "line",
+        source: "sweep",
+        paint: { "line-color": "#10233F", "line-width": 2 },
+      });
+      map.addLayer({
+        id: "hits-casing",
+        type: "line",
+        source: "hits",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#10233F", "line-width": 9 },
+      });
+      map.addLayer({
+        id: "hits",
+        type: "line",
+        source: "hits",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#FFB000", "line-width": 4 },
+      });
       map.addSource("pins", { type: "geojson", data: pinsGeoJSON([]) });
       map.addLayer({
         id: "pins",
@@ -104,6 +219,9 @@ export function App() {
   useEffect(() => {
     const src = mapRef.current?.getSource("pins") as GeoJSONSource | undefined;
     src?.setData(pinsGeoJSON(data?.reports ?? []));
+    const map = mapRef.current;
+    (map?.getSource("strips") as GeoJSONSource | undefined)?.setData(stripsGeoJSON(data?.reports ?? []));
+    (map?.getSource("hits") as GeoJSONSource | undefined)?.setData(hitsGeoJSON(data?.stretches ?? []));
   }, [data]);
 
   // Resolves with the phone's location, or undefined if it is off or slow. Never rejects.
@@ -145,8 +263,18 @@ export function App() {
       return;
     }
     try {
-      await postCut({ space, lat: c.lat, lon: c.lng, device });
-      setMessage("Kite cut posted");
+      const { report } = await postCut({ space, lat: c.lat, lon: c.lng, height, device });
+      if (report.strip) {
+        const ring = report.strip.polygon.coordinates[0] ?? [];
+        const lons = ring.map((p) => p[0]);
+        const lats = ring.map((p) => p[1]);
+        map.fitBounds([Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], {
+          padding: 60,
+          maxZoom: 17,
+        });
+        sweep(map, report.strip, [report.lon, report.lat]);
+      }
+      setMessage(report.wind?.source === "none" ? `Kite cut posted. ${WIND_UNKNOWN}` : "Kite cut posted");
       setMode({ kind: "idle" });
       await refresh();
     } catch (e) {
@@ -162,6 +290,7 @@ export function App() {
       <header className="top">
         <strong>Nagpur</strong>
         {space === "demo" && <span className="tag">Test post</span>}
+        <span className="wind">{data ? windText(data.windStatus) : ""}</span>
       </header>
 
       <div className="map-wrap">
@@ -176,6 +305,26 @@ export function App() {
         {data && reports.length === 0 && (
           <p className="status">No reports yet. This does not mean the road has no string.</p>
         )}
+        {data && data.stretches.length > 0 && (
+          <>
+            <h2 className="heading">
+              {data.stretches.length} {data.stretches.length === 1 ? "stretch" : "stretches"} to avoid
+            </h2>
+            <ul>
+              {data.stretches.map((s) => (
+                <li key={s.id} className={`row ${s.reason}`}>
+                  <span className="bar" />
+                  <div>
+                    <div className="name">{s.name}</div>
+                    <div>{REASON_WORDS[s.reason]}</div>
+                    <div className="muted">{ago(s.newestAt, data.serverTime)}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {reports.length > 0 && <h2 className="heading">Reports</h2>}
         <ul>
           {reports.map((r) => (
             <li key={r.id} className="row">
@@ -183,6 +332,7 @@ export function App() {
               <div>
                 <div>
                   Kite cut{r.mine ? " (yours)" : ""}
+                  {r.wind?.source === "none" && <span className="muted"> · Wind unknown</span>}
                   {r.space === "demo" && <span className="tag">Test post</span>}
                 </div>
                 <div className="muted">
@@ -205,6 +355,21 @@ export function App() {
             <p className="help">
               Move the map so the pin is where the kite was cut. Park somewhere safe first. Do not touch the string.
             </p>
+            <fieldset className="heights">
+              <legend>How high was the kite?</legend>
+              {HEIGHTS.map((h) => (
+                <label key={h.value}>
+                  <input
+                    type="radio"
+                    name="height"
+                    value={h.value}
+                    checked={height === h.value}
+                    onChange={() => setHeight(h.value)}
+                  />
+                  {h.label}
+                </label>
+              ))}
+            </fieldset>
             <div className="pair">
               <button type="button" className="secondary" onClick={() => setMode({ kind: "idle" })}>
                 Cancel

@@ -19,7 +19,7 @@
     "deploy:api": "npm run build -w api && tsx scripts/deploy-api.ts",
     "deploy:web": "tsx scripts/deploy-web.ts",
     "smoke": "tsx scripts/smoke.ts",
-    "strip": "node -e \"console.log('Added in phase 02');process.exit(1)\"",
+    "strip": "tsx scripts/strip.ts",
     "e2e": "node -e \"console.log('Added in phase 05');process.exit(1)\"",
     "seed:demo": "node -e \"console.log('Added in phase 07');process.exit(1)\"",
     "demo:reset": "node -e \"console.log('Added in phase 07');process.exit(1)\""

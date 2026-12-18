@@ -74,6 +74,7 @@ Resources:
           PHOTO_BUCKET: !Ref PhotoBucket
           SSM_PREFIX: /manja-watch
           GIT_SHA: !Ref GitSha
+          WIND_URL: https://api.open-meteo.com/v1/forecast
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref Table
@@ -91,6 +92,24 @@ Resources:
         PostReport:
           Type: HttpApi
           Properties: { Path: /reports, Method: POST }
+
+  WindFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/
+      Handler: wind.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          WIND_URL: https://api.open-meteo.com/v1/forecast
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref Table
+      Events:
+        Every15Minutes:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(15 minutes)
 
 Outputs:
   ApiUrl:

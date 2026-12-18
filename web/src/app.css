@@ -152,3 +152,77 @@ button.secondary {
     grid-template: "top top" auto "list map" 1fr "actions map" auto / 360px 1fr;
   }
 }
+
+.wind {
+  margin-left: auto;
+  padding: 0 8px;
+  background: var(--string);
+  color: var(--ink);
+  border-radius: 6px;
+}
+
+.heading {
+  margin: 0;
+  padding: 8px 16px 0;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+}
+
+.name {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+/* Reason bars: pattern as well as colour, so colour is never the only sign. */
+.row.wind_strip .bar {
+  background: repeating-linear-gradient(135deg, var(--string) 0 3px, var(--ink) 3px 4px);
+}
+
+.row.confirmed_photo .bar,
+.row.new_photo .bar {
+  background: #b00e4f;
+}
+
+.row.unchecked {
+  color: var(--muted);
+}
+
+.row.unchecked .bar {
+  background: none;
+  border-left: 6px dashed var(--muted);
+}
+
+.heights {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+
+.heights legend {
+  padding: 0 0 4px;
+}
+
+.heights label {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border: 2px solid var(--action);
+  border-radius: 6px;
+}
+
+.heights label:has(input:checked) {
+  background: var(--action);
+  color: #fff;
+}
+
+.heights label:has(input:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
