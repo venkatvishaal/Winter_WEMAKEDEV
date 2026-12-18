@@ -49,7 +49,7 @@ sequenceDiagram
 | S3 signed form (presigned POST) | The photo never passes through Lambda, and S3 enforces the 5 MB limit |
 | EventBridge Scheduler | Wind is ready before anyone taps, so the strip does not wait for the forecast service |
 | Polling every 4 seconds | Meets the 10 second target with no socket servers. Polling stops when the tab is hidden |
-| Roads bundled as a file | No map server needed. `data/roads.json` holds Nagpur main roads cut into 100 m segments |
+| Roads bundled as a file | No map server needed. `data/roads.json` holds every Nagpur road a two-wheeler can use, down to small streets (no footways, tracks, parking aisles, driveways or private roads), cut into 100 m segments: about 82,000 segments, 12 MB |
 
 ## Saved wind
 
