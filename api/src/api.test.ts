@@ -274,7 +274,7 @@ test("POST /uploads returns a signed form with a server-made key; after needs a 
 });
 
 // ---- Votes, flags and limits (phase 03). A tiny in-memory table stands in for DynamoDB:
-// it applies the transaction's ADD/SET and its "attribute_not_exists(pk)" check, nothing more.
+// it applies the transaction's ADD/SET and its vote-item condition, nothing more.
 function fakeTable() {
   const items = new Map<string, Record<string, unknown>>();
   const key = (k: Record<string, unknown>) => `${k.pk}|${k.sk}`;
@@ -282,6 +282,9 @@ function fakeTable() {
     items.set(key(input.Item), { ...input.Item });
     return {};
   });
+  ddb.on(GetCommand).callsFake((input) => ({
+    Item: items.get(key(input.Key)) ?? (input.Key.pk === "W#nagpur" ? savedWind(10) : undefined),
+  }));
   ddb.on(BatchGetCommand).callsFake((input) => {
     const [table, req] =
       Object.entries(input.RequestItems as Record<string, { Keys: Record<string, unknown>[] }>)[0] ?? [];
@@ -290,7 +293,9 @@ function fakeTable() {
   });
   ddb.on(TransactWriteCommand).callsFake((input) => {
     const [put, update] = input.TransactItems;
-    if (items.has(key(put.Put.Item))) {
+    const old = items.get(key(put.Put.Item));
+    const prior = put.Put.ExpressionAttributeValues?.[":prior"];
+    if (prior ? old?.vote !== prior : old) {
       throw Object.assign(new Error("cancelled"), {
         name: "TransactionCanceledException",
         CancellationReasons: [{ Code: "ConditionalCheckFailed" }, { Code: "None" }],
@@ -299,7 +304,7 @@ function fakeTable() {
     items.set(key(put.Put.Item), put.Put.Item);
     const r = items.get(key(update.Update.Key)) ?? {};
     const vals = update.Update.ExpressionAttributeValues;
-    for (const [, f, v] of update.Update.UpdateExpression.matchAll(/ADD (\w+) (:\w+)/g))
+    for (const [, f, v] of update.Update.UpdateExpression.matchAll(/(?:ADD|,) (\w+) (:\w+)/g))
       r[f] = Number(r[f] ?? 0) + vals[v];
     for (const [, f, v] of update.Update.UpdateExpression.matchAll(/(\w+) = (:\w+)/g)) r[f] = vals[v];
     return {};
@@ -342,6 +347,20 @@ test("votes: 409 on a repeat, 403 on own report, two gone give gone, a later sti
   const still = await act(id, "votes", OTHER[2] ?? "", { vote: "still" });
   expect(still.statusCode).toBe(200);
   expect(JSON.parse(still.body).report).toMatchObject({ status: "confirmed", goneCount: 0, stillCount: 1 });
+});
+
+test("one vote per phone, the latest counts: gone then still, still then gone", async () => {
+  const id = await postedPhoto();
+  const [b, c] = [OTHER[0] ?? "", OTHER[1] ?? ""];
+  await act(id, "votes", b, { vote: "gone" });
+  const switched = JSON.parse((await act(id, "votes", b, { vote: "still" })).body).report;
+  expect(switched).toMatchObject({ stillCount: 1, goneCount: 0, status: "confirmed" });
+  expect((await act(id, "votes", b, { vote: "still" })).statusCode).toBe(409);
+
+  const back = JSON.parse((await act(id, "votes", b, { vote: "gone" })).body).report;
+  expect(back).toMatchObject({ stillCount: 0, goneCount: 1, status: "new" });
+  const two = JSON.parse((await act(id, "votes", c, { vote: "gone" })).body).report;
+  expect(two.status).toBe("gone");
 });
 
 test("votes: unknown report is 404, bad vote is 400", async () => {

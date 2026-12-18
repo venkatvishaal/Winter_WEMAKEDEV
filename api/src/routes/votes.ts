@@ -1,4 +1,4 @@
-import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { distanceM } from "@manja/core";
 import { db, tableName } from "../lib/db.ts";
 import { type ApiEvent, fail, json, type Reply, readBody } from "../lib/http.ts";
@@ -11,12 +11,17 @@ const VOTE_MAX_M = 300;
 const VOTE_MAX_ACCURACY_M = 100;
 
 type Change = { set: Partial<ReportItem>; update: string; values: Record<string, unknown> };
+/** The `V#<id>` item to put, and its condition: no item yet, or the earlier vote unchanged since it was read. */
+type Mark = { sk: string; fields?: Record<string, string>; prior?: string };
 
 /**
- * One vote or flag: put `V#<id>` / `<kind>#<hash>` only if new, and update the report, in one transaction.
+ * One vote or flag: put the phone's `V#<id>` item and update the report, in one transaction.
  * The report must exist and not be cleared.
  */
-async function record(hash: string, item: ReportItem, kind: string, change: Change, now: Date): Promise<Reply> {
+async function record(hash: string, item: ReportItem, mark: Mark, change: Change, now: Date): Promise<Reply> {
+  const priorCheck = mark.prior
+    ? { ConditionExpression: "vote = :prior", ExpressionAttributeValues: { ":prior": mark.prior } }
+    : { ConditionExpression: "attribute_not_exists(pk)" };
   try {
     await db.send(
       new TransactWriteCommand({
@@ -24,8 +29,8 @@ async function record(hash: string, item: ReportItem, kind: string, change: Chan
           {
             Put: {
               TableName: tableName(),
-              Item: { pk: `V#${item.id}`, sk: `${kind}#${hash}`, at: now.toISOString(), expireAt: item.expireAt },
-              ConditionExpression: "attribute_not_exists(pk)",
+              Item: { pk: `V#${item.id}`, sk: mark.sk, ...mark.fields, at: now.toISOString(), expireAt: item.expireAt },
+              ...priorCheck,
             },
           },
           {
@@ -63,7 +68,7 @@ async function load(event: ApiEvent, now: Date): Promise<{ hash: string; item: R
   return { hash: start.hash, item };
 }
 
-// POST /reports/{id}/votes. One `still` and one `gone` per phone. A `still` resets goneCount.
+// POST /reports/{id}/votes. One vote per phone, the latest counts. A `still` resets goneCount.
 export async function postVote(event: ApiEvent, now: Date): Promise<Reply> {
   const loaded = await load(event, now);
   if ("reply" in loaded) return loaded.reply;
@@ -79,16 +84,28 @@ export async function postVote(event: ApiEvent, now: Date): Promise<Reply> {
       return fail(403, "too_far", "Go within 300 m of the report to vote");
   }
 
+  const sk = `vote#${hash}`;
+  const prior = (await db.send(new GetCommand({ TableName: tableName(), Key: { pk: `V#${item.id}`, sk } }))).Item
+    ?.vote as string | undefined;
+  if (prior === v.vote) return fail(409, "already_voted", "This phone has already sent this");
+
   const at = now.toISOString();
   const change: Change =
     v.vote === "still"
       ? {
+          // Also covers a switch from gone: the reset wipes that gone vote with the rest.
           set: { stillCount: item.stillCount + 1, goneCount: 0, lastStillAt: at },
           update: "ADD stillCount :one SET goneCount = :zero, lastStillAt = :at",
           values: { ":one": 1, ":zero": 0, ":at": at },
         }
-      : { set: { goneCount: item.goneCount + 1 }, update: "ADD goneCount :one", values: { ":one": 1 } };
-  return record(hash, item, v.vote, change, now);
+      : prior === "still"
+        ? {
+            set: { stillCount: item.stillCount - 1, goneCount: item.goneCount + 1 },
+            update: "ADD stillCount :minus, goneCount :one",
+            values: { ":one": 1, ":minus": -1 },
+          }
+        : { set: { goneCount: item.goneCount + 1 }, update: "ADD goneCount :one", values: { ":one": 1 } };
+  return record(hash, item, { sk, fields: { vote: v.vote }, prior }, change, now);
 }
 
 // POST /reports/{id}/flags. One flag per phone; three flags hide a report.
@@ -100,7 +117,7 @@ export async function postFlag(event: ApiEvent, now: Date): Promise<Reply> {
   return record(
     hash,
     item,
-    "flag",
+    { sk: `flag#${hash}` },
     { set: { flagCount: (item.flagCount ?? 0) + 1 }, update: "ADD flagCount :one", values: { ":one": 1 } },
     now,
   );

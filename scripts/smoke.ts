@@ -142,6 +142,12 @@ const photoKeys: string[] = [];
     still.status === 200 && (await still.json()).report?.status === "confirmed",
   );
   check("Same vote again is 409", (await vote(second, "still")).status === 409);
+  const switched = await vote(second, "gone");
+  const sw = (await switched.json()).report;
+  check(
+    "Same phone switches to gone: latest counts",
+    switched.status === 200 && sw?.stillCount === 0 && sw?.goneCount === 1,
+  );
   check("Vote on own report is 403", (await vote(headers, "gone")).status === 403);
   const flag = await fetch(`${BASE}/reports/${photo?.id}/flags`, {
     method: "POST",
