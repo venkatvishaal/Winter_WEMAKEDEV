@@ -2,6 +2,7 @@ import { type ApiEvent, fail, type Reply } from "../lib/http.ts";
 import { health } from "../routes/health.ts";
 import { map } from "../routes/map.ts";
 import { postReport } from "../routes/reports.ts";
+import { roadsNear } from "../routes/roads.ts";
 
 type Route = (event: ApiEvent, now: Date) => Promise<Reply>;
 
@@ -9,6 +10,7 @@ const routes: Record<string, Route> = {
   "GET /health": health,
   "GET /map": map,
   "POST /reports": postReport,
+  "GET /roads/near": roadsNear,
 };
 
 export async function handler(event: ApiEvent): Promise<Reply> {

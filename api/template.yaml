@@ -92,6 +92,9 @@ Resources:
         PostReport:
           Type: HttpApi
           Properties: { Path: /reports, Method: POST }
+        RoadsNear:
+          Type: HttpApi
+          Properties: { Path: /roads/near, Method: GET }
 
   WindFunction:
     Type: AWS::Serverless::Function

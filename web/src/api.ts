@@ -1,4 +1,4 @@
-import type { Height, Report, Space, Stretch, Wind } from "@manja/core";
+import type { Height, NearRoad, Report, Space, Stretch, Wind } from "@manja/core";
 
 const BASE = import.meta.env.VITE_API_URL as string;
 
@@ -42,8 +42,13 @@ export interface CutInput {
   lat: number;
   lon: number;
   height: Height;
+  /** Stretch id the rider picked from getRoadsNear, if any. */
+  roadId?: string;
   device?: { lat: number; lon: number; accuracyM: number };
 }
 
 export const postCut = (input: CutInput) =>
   call<{ report: Report }>("/reports", { method: "POST", body: JSON.stringify({ ...input, type: "cut" }) });
+
+export const getRoadsNear = (lat: number, lon: number) =>
+  call<{ roads: NearRoad[] }>(`/roads/near?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`);

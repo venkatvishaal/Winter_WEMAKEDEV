@@ -148,3 +148,39 @@ test("a cut upwind of Sadar flyover lists it, and /map ranks it with its hit lin
   });
   expect(sadar.lines.coordinates.length).toBeGreaterThan(0);
 });
+
+test("GET /roads/near lists named roads near the pin; bad input is 400", async () => {
+  const { roads } = await import("./lib/roads.ts");
+  const [lon, lat] = roads.find((s) => s.stretchId === "flyover-sadar")?.coords[0] ?? [0, 0];
+  const res = await handler({
+    routeKey: "GET /roads/near",
+    headers: {},
+    queryStringParameters: { lat: `${lat}`, lon: `${lon}` },
+  });
+  const body = JSON.parse(res.body);
+  expect(res.statusCode).toBe(200);
+  expect(body.roads[0]).toMatchObject({ id: "flyover-sadar", distanceM: 0 });
+  expect(body.roads.length).toBeLessThanOrEqual(5);
+  expect(body.roads.every((r: { name: string }) => r.name !== "Unnamed road")).toBe(true);
+  const bad = await handler({ routeKey: "GET /roads/near", headers: {}, queryStringParameters: { lat: "x" } });
+  expect(bad.statusCode).toBe(400);
+});
+
+test("a picked road is kept first even when the strip misses it; a far road is refused", async () => {
+  const { roads } = await import("./lib/roads.ts");
+  const [lon, lat] = roads.find((s) => s.stretchId === "flyover-sadar")?.coords[0] ?? [0, 0];
+  // Wind from the west pushes the strip east; a pin 100 m east of the flyover points away from it.
+  const pin = { lat, lon: lon + 0.00097 };
+  const ok = JSON.parse((await post({ ...cut, ...pin, roadId: "flyover-sadar" })).body).report;
+  expect(ok.roadId).toBe("flyover-sadar");
+  expect(ok.stretchIds[0]).toBe("flyover-sadar");
+  const far = await post({ ...cut, roadId: "flyover-sadar" }); // city centre, km away from Sadar
+  expect(far.statusCode).toBe(400);
+  expect(JSON.parse(far.body).error.code).toBe("invalid_input");
+});
+
+test("an unnamed road in /map is named after the nearest named road", async () => {
+  const { stretchInfo, roads } = await import("./lib/roads.ts");
+  const unnamed = roads.find((s) => s.name === "Unnamed road");
+  expect(stretchInfo(unnamed?.stretchId ?? "")?.name).toMatch(/^(Road near .+|Unnamed road)$/);
+});

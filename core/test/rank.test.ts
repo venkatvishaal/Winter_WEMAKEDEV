@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { buildStretches, type RankedStretch, type RankInput, rankStretches } from "../src/rank.ts";
+import { buildStretches, mergeSameName, type RankedStretch, type RankInput, rankStretches } from "../src/rank.ts";
 
 // Cases from docs/TESTING.md "Ranking".
 const now = new Date("2026-12-19T10:00:00.000Z");
@@ -72,4 +72,32 @@ test("cleared and gone reports drop off the rider list", () => {
     now,
   );
   expect(out).toEqual([]);
+});
+
+test("stretches with the same name merge into one row", () => {
+  const s = (id: string, reason: RankedStretch["reason"], report: string, min: number): RankedStretch => ({
+    id,
+    name: "Road near X",
+    isFlyover: false,
+    reason,
+    reportIds: [report],
+    newestAt: ago(min),
+    firstReportAt: ago(min),
+  });
+  const merged = mergeSameName([
+    s("a", "unchecked", "r1", 50),
+    s("b", "wind_strip", "r2", 5),
+    s("c", "wind_strip", "r2", 5),
+  ]);
+  expect(merged).toEqual([
+    {
+      id: "a",
+      name: "Road near X",
+      isFlyover: false,
+      reason: "wind_strip",
+      reportIds: ["r1", "r2"],
+      newestAt: ago(5),
+      firstReportAt: ago(50),
+    },
+  ]);
 });

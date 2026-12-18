@@ -1,9 +1,9 @@
-import type { Height, Reason, Report, Space, Strip, Wind } from "@manja/core";
+import type { Height, NearRoad, Reason, Report, Space, Strip, Wind } from "@manja/core";
 import { type GeoJSONSource, Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type CutInput, getMap, type MapReply, type MapStretch, postCut } from "./api.ts";
+import { type CutInput, getMap, getRoadsNear, type MapReply, type MapStretch, postCut } from "./api.ts";
 
 setWorkerUrl(workerUrl);
 
@@ -122,6 +122,8 @@ export function App() {
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
   const [message, setMessage] = useState<string | null>(null);
   const [height, setHeight] = useState<Height>("medium");
+  const [nearRoads, setNearRoads] = useState<NearRoad[] | null>(null);
+  const [roadId, setRoadId] = useState<string>("");
 
   const refresh = useCallback(async () => {
     try {
@@ -224,6 +226,36 @@ export function App() {
     (map?.getSource("hits") as GeoJSONSource | undefined)?.setData(hitsGeoJSON(data?.stretches ?? []));
   }, [data]);
 
+  // While placing, list the named roads near the centre pin, refreshed when the map stops moving.
+  const placing = mode.kind !== "idle";
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!placing || !map) return;
+    let timer: number | undefined;
+    let current = true;
+    const load = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(async () => {
+        const c = map.getCenter();
+        try {
+          const { roads } = await getRoadsNear(c.lat, c.lng);
+          if (!current) return;
+          setNearRoads(roads);
+          setRoadId((id) => (roads.some((r) => r.id === id) ? id : ""));
+        } catch {
+          if (current) setNearRoads([]);
+        }
+      }, 300);
+    };
+    load();
+    map.on("moveend", load);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+      map.off("moveend", load);
+    };
+  }, [placing]);
+
   // Resolves with the phone's location, or undefined if it is off or slow. Never rejects.
   function locate(flyTo: boolean): Promise<Device> {
     return new Promise((resolve) => {
@@ -245,6 +277,8 @@ export function App() {
 
   function startPlacing() {
     setMessage(null);
+    setNearRoads(null);
+    setRoadId("");
     setMode({ kind: "placing" });
     locating.current = locate(true);
   }
@@ -263,7 +297,7 @@ export function App() {
       return;
     }
     try {
-      const { report } = await postCut({ space, lat: c.lat, lon: c.lng, height, device });
+      const { report } = await postCut({ space, lat: c.lat, lon: c.lng, height, device, roadId: roadId || undefined });
       if (report.strip) {
         const ring = report.strip.polygon.coordinates[0] ?? [];
         const lons = ring.map((p) => p[0]);
@@ -331,7 +365,9 @@ export function App() {
               <span className="bar" />
               <div>
                 <div>
-                  Kite cut{r.mine ? " (yours)" : ""}
+                  Kite cut
+                  {r.roadId && ` on ${data?.stretches.find((s) => s.id === r.roadId)?.name ?? "a picked road"}`}
+                  {r.mine ? " (yours)" : ""}
                   {r.wind?.source === "none" && <span className="muted"> · Wind unknown</span>}
                   {r.space === "demo" && <span className="tag">Test post</span>}
                 </div>
@@ -355,6 +391,31 @@ export function App() {
             <p className="help">
               Move the map so the pin is where the kite was cut. Park somewhere safe first. Do not touch the string.
             </p>
+            <fieldset className="roads">
+              <legend>Which road is the pin on?</legend>
+              {nearRoads === null && <p className="muted">Finding roads near the pin</p>}
+              {nearRoads?.length === 0 && <p className="muted">No named road near the pin.</p>}
+              {nearRoads && nearRoads.length > 0 && (
+                <>
+                  {nearRoads.map((r) => (
+                    <label key={r.id}>
+                      <input
+                        type="radio"
+                        name="road"
+                        value={r.id}
+                        checked={roadId === r.id}
+                        onChange={() => setRoadId(r.id)}
+                      />
+                      {r.name} <span className="muted">{r.distanceM} m</span>
+                    </label>
+                  ))}
+                  <label>
+                    <input type="radio" name="road" value="" checked={roadId === ""} onChange={() => setRoadId("")} />
+                    Not sure
+                  </label>
+                </>
+              )}
+            </fieldset>
             <fieldset className="heights">
               <legend>How high was the kite?</legend>
               {HEIGHTS.map((h) => (

@@ -51,6 +51,46 @@ function distanceToLineM(lat: number, lon: number, coords: [number, number][]): 
   return best;
 }
 
+export const UNNAMED = "Unnamed road";
+export const NEAR_ROAD_M = 150;
+const NAME_FROM_M = 300;
+const NEAR_MAX = 5;
+
+export interface NearRoad {
+  id: string;
+  name: string;
+  isFlyover: boolean;
+  distanceM: number;
+}
+
+/** Named stretches with a segment within `maxM` of the point, nearest first, at most 5. */
+export function nearbyStretches(lat: number, lon: number, segments: RoadSegment[], maxM = NEAR_ROAD_M): NearRoad[] {
+  // Cheap degree box before the exact distance; 1 degree of latitude is about 111 km.
+  const dLat = maxM / 111_000;
+  const dLon = dLat / Math.cos((lat * Math.PI) / 180);
+  const best = new Map<string, NearRoad>();
+  for (const s of segments) {
+    if (s.name === UNNAMED) continue;
+    const b = bbox(s.coords);
+    if (b[0] > lon + dLon || b[2] < lon - dLon || b[1] > lat + dLat || b[3] < lat - dLat) continue;
+    const d = distanceToLineM(lat, lon, s.coords);
+    const prev = best.get(s.stretchId);
+    if (d <= maxM && (!prev || d < prev.distanceM))
+      best.set(s.stretchId, { id: s.stretchId, name: s.name, isFlyover: s.isFlyover, distanceM: Math.round(d) });
+  }
+  return [...best.values()]
+    .sort((a, b) => a.distanceM - b.distanceM || a.name.localeCompare(b.name))
+    .slice(0, NEAR_MAX);
+}
+
+/** Name to show for a segment's stretch: its own, else "Road near <nearest named road within 300 m>". */
+export function displayName(seg: RoadSegment, segments: RoadSegment[]): string {
+  if (seg.name !== UNNAMED) return seg.name;
+  const [lon, lat] = seg.coords[0] ?? [0, 0];
+  const near = nearbyStretches(lat, lon, segments, NAME_FROM_M)[0];
+  return near ? `Road near ${near.name}` : UNNAMED;
+}
+
 /** Stretch for a photo: nearest segment within 40 m whose level matches. null shows the photo with no stretch. */
 export function photoStretch(
   lat: number,

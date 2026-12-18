@@ -17,7 +17,14 @@ export const cutReport = z.strictObject({
   lat: z.number().min(-90).max(90),
   lon: z.number().min(-180).max(180),
   height: z.enum(["low", "medium", "high"]).default("medium"),
+  roadId: z.string().max(100).optional(),
   device: device.optional(),
 });
 
 export type CutReportInput = z.infer<typeof cutReport>;
+
+/** Query string point, e.g. GET /roads/near. */
+export const point = z.object({
+  lat: z.coerce.number().min(-90).max(90),
+  lon: z.coerce.number().min(-180).max(180),
+});

@@ -1,5 +1,5 @@
 import { PutCommand } from "@aws-sdk/lib-dynamodb";
-import { computeStrip, distanceM, HEIGHT_M, PIN_MAX_FROM_PHONE_M, stretchesHit } from "@manja/core";
+import { computeStrip, distanceM, HEIGHT_M, nearbyStretches, PIN_MAX_FROM_PHONE_M, stretchesHit } from "@manja/core";
 import { db, tableName } from "../lib/db.ts";
 import { hashDevice } from "../lib/device.ts";
 import { type ApiEvent, fail, json, type Reply } from "../lib/http.ts";
@@ -32,6 +32,10 @@ export async function postReport(event: ApiEvent, now: Date): Promise<Reply> {
       return fail(403, "pin_too_far", "The pin must be within 1 km of your phone");
   }
 
+  // The picked road must be one GET /roads/near offers for this pin.
+  if (r.roadId && !nearbyStretches(r.lat, r.lon, roads).some((n) => n.id === r.roadId))
+    return fail(400, "invalid_input", "roadId is not a road near the pin");
+
   const wind = await chooseWind(r.lat, r.lon, now);
   const known = wind.source !== "none";
   const strip = computeStrip({
@@ -59,7 +63,9 @@ export async function postReport(event: ApiEvent, now: Date): Promise<Reply> {
     flagCount: 0,
     wind,
     strip,
-    stretchIds: stretchesHit(strip.polygon, roads),
+    roadId: r.roadId ?? null,
+    // The rider's road comes first and stays even if the strip misses it.
+    stretchIds: [...new Set([...(r.roadId ? [r.roadId] : []), ...stretchesHit(strip.polygon, roads)])],
     reporterHash: await hashDevice(id.data),
     expireAt: Math.floor(now.getTime() / 1000) + WEEK_S,
   };

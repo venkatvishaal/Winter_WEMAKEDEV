@@ -1,5 +1,13 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { buildStretches, effectiveStatus, type RoadSegment, segmentsHit } from "@manja/core";
+import {
+  buildStretches,
+  distanceM,
+  effectiveStatus,
+  mergeSameName,
+  NEAR_ROAD_M,
+  type RoadSegment,
+  segmentsHit,
+} from "@manja/core";
 import { db, tableName } from "../lib/db.ts";
 import { hashDevice } from "../lib/device.ts";
 import { type ApiEvent, fail, json, type Reply } from "../lib/http.ts";
@@ -46,15 +54,31 @@ export async function map(event: ApiEvent, now: Date): Promise<Reply> {
   const hit = new Map<string, Map<string, RoadSegment>>();
   for (const r of items) {
     if (!r.strip) continue;
-    for (const s of segmentsHit(r.strip.polygon, roads)) {
+    // The rider's picked road: its segments near the pin (a segment is at most 100 m long).
+    const picked = r.roadId
+      ? roads.filter(
+          (s) =>
+            s.stretchId === r.roadId &&
+            distanceM(r, { lon: s.coords[0]?.[0] ?? 0, lat: s.coords[0]?.[1] ?? 0 }) <= NEAR_ROAD_M + 100,
+        )
+      : [];
+    for (const s of [...picked, ...segmentsHit(r.strip.polygon, roads)]) {
       if (!hit.has(s.stretchId)) hit.set(s.stretchId, new Map());
       hit.get(s.stretchId)?.set(s.id, s);
     }
   }
-  const stretches = buildStretches(items, stretchInfo, now).map((s) => ({
-    ...s,
-    lines: { type: "MultiLineString", coordinates: [...(hit.get(s.id)?.values() ?? [])].map((x) => x.coords) },
-  }));
+  const stretches = mergeSameName(
+    buildStretches(items, stretchInfo, now).map((s) => ({
+      ...s,
+      lines: {
+        type: "MultiLineString" as const,
+        coordinates: [...(hit.get(s.id)?.values() ?? [])].map((x) => x.coords),
+      },
+    })),
+    (into, from) => {
+      into.lines = { ...into.lines, coordinates: [...into.lines.coordinates, ...from.lines.coordinates] };
+    },
+  );
 
   return json(200, {
     serverTime: now.toISOString(),

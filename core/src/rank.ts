@@ -78,3 +78,28 @@ export function rankStretches<T extends RankedStretch>(stretches: T[]): T[] {
       a.id.localeCompare(b.id),
   );
 }
+
+/**
+ * Stretches that show the same name (for example several "Road near X" pieces) become one row:
+ * best reason, all report ids, newest and first times. `combine` merges extra fields such as map lines.
+ */
+export function mergeSameName<T extends RankedStretch>(
+  ranked: T[],
+  combine: (into: T, from: T) => void = () => {},
+): T[] {
+  const byName = new Map<string, T>();
+  for (const s of ranked) {
+    const into = byName.get(s.name);
+    if (!into) {
+      byName.set(s.name, { ...s, reportIds: [...s.reportIds] });
+      continue;
+    }
+    if (REASON_ORDER.indexOf(s.reason) < REASON_ORDER.indexOf(into.reason)) into.reason = s.reason;
+    into.reportIds = [...new Set([...into.reportIds, ...s.reportIds])].sort();
+    if (s.newestAt > into.newestAt) into.newestAt = s.newestAt;
+    if (s.firstReportAt < into.firstReportAt) into.firstReportAt = s.firstReportAt;
+    into.isFlyover ||= s.isFlyover;
+    combine(into, s);
+  }
+  return rankStretches([...byName.values()]);
+}

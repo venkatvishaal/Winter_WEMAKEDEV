@@ -64,6 +64,26 @@ const made: string[] = report?.id ? [report.id] : [];
   );
 }
 
+{
+  const seg = (roads as RoadSegment[]).find((r) => r.stretchId === "flyover-sadar");
+  const [lon, lat] = seg?.coords[0] ?? [0, 0];
+  const near = await fetch(`${BASE}/roads/near?lat=${lat}&lon=${lon}`);
+  const ids = ((await near.json()).roads ?? []).map((r: { id: string }) => r.id);
+  check(
+    "GET /roads/near at Sadar flyover lists it",
+    near.status === 200 && ids.includes("flyover-sadar"),
+    ids.join(", "),
+  );
+  const res = await fetch(`${BASE}/reports`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ ...cut, lat, lon, roadId: "flyover-sadar" }),
+  });
+  const r = (await res.json()).report;
+  if (r?.id) made.push(r.id);
+  check("POST /reports with picked road keeps it first", res.status === 201 && r?.stretchIds?.[0] === "flyover-sadar");
+}
+
 const bad = await fetch(`${BASE}/reports`, { method: "POST", headers, body: JSON.stringify({ ...cut, lat: 95 }) });
 check("POST /reports lat 95", bad.status === 400 && (await bad.json()).error?.code === "invalid_input");
 

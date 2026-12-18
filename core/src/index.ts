@@ -1,7 +1,16 @@
 export { distanceM, PIN_MAX_FROM_PHONE_M } from "./geo.ts";
-export { buildStretches, type RankedStretch, type RankInput, rankStretches } from "./rank.ts";
+export { buildStretches, mergeSameName, type RankedStretch, type RankInput, rankStretches } from "./rank.ts";
 export { effectiveStatus, type StatusInput } from "./status.ts";
-export { photoStretch, segmentsHit, stretchesHit } from "./stretches.ts";
+export {
+  displayName,
+  NEAR_ROAD_M,
+  type NearRoad,
+  nearbyStretches,
+  photoStretch,
+  segmentsHit,
+  stretchesHit,
+  UNNAMED,
+} from "./stretches.ts";
 export { computeStrip, downwindBearing, HEIGHT_M, type StripInput } from "./strip.ts";
 export type {
   GeoPolygon,

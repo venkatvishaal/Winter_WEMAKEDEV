@@ -57,6 +57,8 @@ export interface Report {
   wind?: Wind | null;
   strip?: Strip | null;
   stretchIds: string[];
+  /** Cut only: stretch id of the road the rider picked, or null. */
+  roadId?: string | null;
   /** Photo only. */
   level?: "flyover" | "below";
   photoUrl?: string;

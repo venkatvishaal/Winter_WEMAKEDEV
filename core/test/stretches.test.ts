@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { photoStretch, stretchesHit } from "../src/stretches.ts";
+import { displayName, nearbyStretches, photoStretch, stretchesHit } from "../src/stretches.ts";
 import { computeStrip } from "../src/strip.ts";
 import type { GeoPolygon, RoadSegment } from "../src/types.ts";
 
@@ -117,4 +117,34 @@ test("one strip against all of data/roads.json takes under 50 ms", () => {
   const ms = performance.now() - t;
   console.log(`roads.json: ${roads.length} segments, ${hit.length} stretches hit, ${ms.toFixed(1)} ms`);
   expect(ms).toBeLessThan(50);
+});
+
+describe("nearbyStretches and displayName", () => {
+  const named = seg("named", [
+    [79.088, 21.145],
+    [79.089, 21.145],
+  ]);
+  const far = seg("far", [
+    [79.1, 21.145],
+    [79.101, 21.145],
+  ]);
+  const unnamed = {
+    ...seg("u", [
+      [79.0885, 21.1455],
+      [79.0886, 21.1456],
+    ]),
+    name: "Unnamed road",
+  };
+
+  test("lists named roads within 150 m, nearest first, and skips unnamed ones", () => {
+    expect(nearbyStretches(21.1453, 79.0885, [far, unnamed, named])).toEqual([
+      { id: "s-named", name: "named", isFlyover: true, distanceM: 33 },
+    ]);
+  });
+
+  test("an unnamed road takes the nearest named road's name", () => {
+    expect(displayName(unnamed, [named, unnamed, far])).toBe("Road near named");
+    expect(displayName(unnamed, [unnamed, far])).toBe("Unnamed road");
+    expect(displayName(named, [named])).toBe("named");
+  });
 });

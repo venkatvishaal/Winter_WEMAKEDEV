@@ -206,6 +206,29 @@ button.secondary {
   padding: 0 0 4px;
 }
 
+.roads {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.roads legend {
+  padding: 0 0 4px;
+}
+
+.roads label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 12px;
+  margin-bottom: 4px;
+  border: 2px solid var(--action);
+  border-radius: 6px;
+}
+
 .heights label {
   flex: 1;
   display: flex;
@@ -217,12 +240,18 @@ button.secondary {
   border-radius: 6px;
 }
 
-.heights label:has(input:checked) {
+.heights label:has(input:checked),
+.roads label:has(input:checked) {
   background: var(--action);
   color: #fff;
 }
 
-.heights label:has(input:focus-visible) {
+.heights label:has(input:focus-visible),
+.roads label:has(input:focus-visible) {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
+}
+
+.roads label:has(input:checked) .muted {
+  color: #fff;
 }
