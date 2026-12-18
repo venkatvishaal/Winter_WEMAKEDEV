@@ -3,7 +3,7 @@
 A cut kite can drop glass-coated string (manja) across a road at neck height. Riders cannot see it in time, and road crews do not know which flyover to check first. Manja Watch estimates where the string may fall, warns riders, and tells crews where to look.
 
 <!-- Phase 08: add the YouTube link here -->
-<!-- Phase 01: add the live link here -->
+Live: https://main.d1i5k9uisd1jns.amplifyapp.com (add `?space=demo` for test posts)
 <!-- Phase 06: add one screenshot of the strip falling across a flyover -->
 
 ## The problem

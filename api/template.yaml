@@ -2,26 +2,100 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: Manja Watch API
 
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: https://main.d1i5k9uisd1jns.amplifyapp.com
+    Description: Web address allowed by CORS, besides http://localhost:5173
+  GitSha:
+    Type: String
+    Default: unknown
+    Description: Commit deployed, returned by GET /health
+
 Globals:
   Function:
     Runtime: nodejs24.x
     Architectures: [arm64]
     MemorySize: 256
     Timeout: 10
+  HttpApi:
+    DefaultRouteSettings:
+      ThrottlingRateLimit: 20
+      ThrottlingBurstLimit: 40
+    CorsConfiguration:
+      AllowOrigins:
+        - !Ref AllowedOrigin
+        - http://localhost:5173
+      AllowMethods: [GET, POST, OPTIONS]
+      AllowHeaders: [content-type, x-device-id, authorization]
+      MaxAge: 600
 
 Resources:
-  HealthFunction:
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: ManjaWatch
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification:
+        AttributeName: expireAt
+        Enabled: true
+
+  PhotoBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-photos
+            Status: Enabled
+            ExpirationInDays: 7
+
+  ApiFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: dist/ # bundled by `npm run build -w api`
-      Handler: health.handler
+      Handler: api.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          PHOTO_BUCKET: !Ref PhotoBucket
+          SSM_PREFIX: /manja-watch
+          GIT_SHA: !Ref GitSha
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref Table
+        - S3CrudPolicy:
+            BucketName: !Ref PhotoBucket
+        - SSMParameterReadPolicy:
+            ParameterName: manja-watch/*
       Events:
         Health:
           Type: HttpApi
-          Properties:
-            Path: /health
-            Method: GET
+          Properties: { Path: /health, Method: GET }
+        Map:
+          Type: HttpApi
+          Properties: { Path: /map, Method: GET }
+        PostReport:
+          Type: HttpApi
+          Properties: { Path: /reports, Method: POST }
 
 Outputs:
   ApiUrl:
     Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  TableName:
+    Value: !Ref Table
+  PhotoBucket:
+    Value: !Ref PhotoBucket

@@ -1,0 +1,154 @@
+:root {
+  --ground: #eaf1f6;
+  --sheet: #ffffff;
+  --ink: #10233f;
+  --muted: #4a5b70;
+  --string: #ffb000;
+  --action: #1b4fa3;
+  font-family: "Mukta", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+.app {
+  display: grid;
+  grid-template: "top" auto "map" 1fr "list" minmax(0, 32vh) "actions" auto / 1fr;
+  height: 100%;
+}
+
+.top {
+  grid-area: top;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 16px;
+  background: var(--sheet);
+}
+
+.map-wrap {
+  grid-area: map;
+  position: relative;
+  min-height: 0;
+}
+
+.map-wrap .map {
+  position: absolute;
+  inset: 0;
+}
+
+/* Fixed pin at the map centre; the rider moves the map under it. */
+.centre-pin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -24px 0 0 -12px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--string);
+  border: 3px solid var(--ink);
+  pointer-events: none;
+}
+
+.list {
+  grid-area: list;
+  overflow-y: auto;
+  background: var(--sheet);
+  border-top: 1px solid var(--muted);
+}
+
+.list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid #d5dde5;
+}
+
+.bar {
+  width: 6px;
+  background: var(--string);
+}
+
+.muted,
+.status {
+  color: var(--muted);
+}
+
+.status {
+  padding: 8px 16px;
+  margin: 0;
+}
+
+.tag {
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  font-size: 0.85em;
+}
+
+.actions {
+  grid-area: actions;
+  padding: 12px 16px;
+  background: var(--sheet);
+  border-top: 1px solid var(--muted);
+}
+
+.actions p {
+  margin: 0 0 8px;
+}
+
+.pair {
+  display: flex;
+  gap: 8px;
+}
+
+button {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--action);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+
+button:hover {
+  filter: brightness(0.9);
+}
+
+button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.7;
+}
+
+button.secondary {
+  background: var(--sheet);
+  color: var(--action);
+  border: 2px solid var(--action);
+}
+
+@media (min-width: 820px) {
+  .app {
+    grid-template: "top top" auto "list map" 1fr "actions map" auto / 360px 1fr;
+  }
+}
