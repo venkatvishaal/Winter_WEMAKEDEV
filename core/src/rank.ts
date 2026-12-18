@@ -80,26 +80,41 @@ export function rankStretches<T extends RankedStretch>(stretches: T[]): T[] {
 }
 
 /**
- * Stretches that show the same name (for example several "Road near X" pieces) become one row:
- * best reason, all report ids, newest and first times. `combine` merges extra fields such as map lines.
+ * Stretches that show the same name AND share a report (for example several "Road near X" pieces one strip
+ * crossed) become one row: best reason, all report ids, newest and first times, the first id kept.
+ * Same-name pieces with no report in common stay apart, so far-off cuts never add up into one higher-ranked row.
+ * `combine` merges extra fields such as map lines.
  */
 export function mergeSameName<T extends RankedStretch>(
   ranked: T[],
   combine: (into: T, from: T) => void = () => {},
 ): T[] {
-  const byName = new Map<string, T>();
+  const rows: T[] = [];
+  const byName = new Map<string, T[]>();
   for (const s of ranked) {
-    const into = byName.get(s.name);
+    const row = { ...s, reportIds: [...s.reportIds] };
+    const same = byName.get(s.name) ?? [];
+    byName.set(s.name, same);
+    // Every earlier row this piece links to, through a shared report, joins the first of them.
+    const linked = same.filter((r) => r.reportIds.some((id) => row.reportIds.includes(id)));
+    const into = linked[0];
     if (!into) {
-      byName.set(s.name, { ...s, reportIds: [...s.reportIds] });
+      same.push(row);
+      rows.push(row);
       continue;
     }
-    if (REASON_ORDER.indexOf(s.reason) < REASON_ORDER.indexOf(into.reason)) into.reason = s.reason;
-    into.reportIds = [...new Set([...into.reportIds, ...s.reportIds])].sort();
-    if (s.newestAt > into.newestAt) into.newestAt = s.newestAt;
-    if (s.firstReportAt < into.firstReportAt) into.firstReportAt = s.firstReportAt;
-    into.isFlyover ||= s.isFlyover;
-    combine(into, s);
+    for (const from of [...linked.slice(1), row]) {
+      if (REASON_ORDER.indexOf(from.reason) < REASON_ORDER.indexOf(into.reason)) into.reason = from.reason;
+      into.reportIds = [...new Set([...into.reportIds, ...from.reportIds])].sort();
+      if (from.newestAt > into.newestAt) into.newestAt = from.newestAt;
+      if (from.firstReportAt < into.firstReportAt) into.firstReportAt = from.firstReportAt;
+      into.isFlyover ||= from.isFlyover;
+      combine(into, from);
+      if (from !== row) {
+        same.splice(same.indexOf(from), 1);
+        rows.splice(rows.indexOf(from), 1);
+      }
+    }
   }
-  return rankStretches([...byName.values()]);
+  return rankStretches(rows);
 }

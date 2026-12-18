@@ -74,20 +74,20 @@ test("cleared and gone reports drop off the rider list", () => {
   expect(out).toEqual([]);
 });
 
-test("stretches with the same name merge into one row", () => {
-  const s = (id: string, reason: RankedStretch["reason"], report: string, min: number): RankedStretch => ({
-    id,
-    name: "Road near X",
-    isFlyover: false,
-    reason,
-    reportIds: [report],
-    newestAt: ago(min),
-    firstReportAt: ago(min),
-  });
+const piece = (
+  id: string,
+  reason: RankedStretch["reason"],
+  reportIds: string[],
+  min: number,
+  name = "Road near X",
+  isFlyover = false,
+): RankedStretch => ({ id, name, isFlyover, reason, reportIds, newestAt: ago(min), firstReportAt: ago(min) });
+
+test("same-name stretches that share a report merge into one row", () => {
   const merged = mergeSameName([
-    s("a", "unchecked", "r1", 50),
-    s("b", "wind_strip", "r2", 5),
-    s("c", "wind_strip", "r2", 5),
+    piece("a", "unchecked", ["r1"], 50),
+    piece("b", "wind_strip", ["r1", "r2"], 5),
+    piece("c", "wind_strip", ["r2"], 5),
   ]);
   expect(merged).toEqual([
     {
@@ -100,4 +100,24 @@ test("stretches with the same name merge into one row", () => {
       firstReportAt: ago(50),
     },
   ]);
+});
+
+test("a later piece that links two same-name rows joins them into the first", () => {
+  const merged = mergeSameName([
+    piece("a", "wind_strip", ["r1"], 10),
+    piece("b", "wind_strip", ["r2"], 10),
+    piece("c", "wind_strip", ["r1", "r2"], 10),
+  ]);
+  expect(merged.map((s) => [s.id, s.reportIds])).toEqual([["a", ["r1", "r2"]]]);
+});
+
+test("same-name pieces from unrelated cuts stay apart and do not outrank a flyover with one report", () => {
+  // Two cuts far apart, both on lanes shown as "Road near X", and one cut on a flyover.
+  const merged = mergeSameName([
+    piece("lane-1", "wind_strip", ["r1"], 10),
+    piece("lane-2", "wind_strip", ["r2"], 10),
+    piece("fly", "wind_strip", ["r3"], 10, "A flyover", true),
+  ]);
+  expect(merged.map((s) => s.id)).toEqual(["fly", "lane-1", "lane-2"]);
+  expect(merged.every((s) => s.reportIds.length === 1)).toBe(true);
 });
