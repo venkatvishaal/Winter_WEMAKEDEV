@@ -56,6 +56,17 @@ body,
   inset: 0;
 }
 
+.map-note {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  background: var(--ground);
+  color: var(--muted);
+  pointer-events: none;
+}
+
 /* Fixed pin at the map centre; the rider moves the map under it. */
 .centre-pin {
   position: absolute;

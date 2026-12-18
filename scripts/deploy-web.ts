@@ -57,6 +57,39 @@ function zip(root: string): Buffer {
 const aws = (...args: string[]) =>
   JSON.parse(execFileSync("aws", [...args, "--region", region, "--output", "json"]).toString());
 
+// Web headers from docs/SECURITY.md. Amplify applies them from the next deployment, so set them first.
+const bucket = aws(
+  "cloudformation",
+  "describe-stack-resource",
+  "--stack-name",
+  "manja-watch",
+  "--logical-resource-id",
+  "PhotoBucket",
+).StackResourceDetail.PhysicalResourceId;
+const s3 = `https://${bucket}.s3.${region}.amazonaws.com`;
+const api = new URL(process.env.VITE_API_URL).origin;
+const csp = [
+  "default-src 'self'",
+  `connect-src 'self' ${api} ${s3} https://tiles.openfreemap.org`,
+  `img-src 'self' data: blob: ${s3}`,
+  "worker-src 'self' blob:",
+  "style-src 'self'",
+  "font-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+const headers = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Permissions-Policy": "geolocation=(self), camera=(self)",
+  "Content-Security-Policy": csp,
+};
+const customHeaders = `customHeaders:\n  - pattern: '**'\n    headers:\n${Object.entries(headers)
+  .map(([k, v]) => `      - key: '${k}'\n        value: "${v}"\n`)
+  .join("")}`;
+aws("amplify", "update-app", "--app-id", appId, "--custom-headers", customHeaders);
+
 const body = zip("web/dist");
 const { jobId, zipUploadUrl } = aws("amplify", "create-deployment", "--app-id", appId, "--branch-name", branch);
 const put = await fetch(zipUploadUrl, {

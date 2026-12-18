@@ -1,5 +1,5 @@
 import type { Height, NearRoad, Reason, Report, Space, Strip, Wind } from "@manja/core";
-import { type GeoJSONSource, Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
+import { type GeoJSONSource, Map as MapLibreMap, type StyleSpecification, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -45,6 +45,27 @@ const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 function windText(w: Wind | null): string {
   if (!w || w.source === "none") return "Wind unknown";
   return `Wind ${w.speedMs.toFixed(1)} m/s from ${COMPASS[Math.round(w.fromDeg / 45) % 8]}, ${istTime.format(new Date(w.at))} IST`;
+}
+
+// Plain ground when OpenFreeMap fails, so our own lines, strips and pins still draw (ARCHITECTURE "When something fails").
+const PLAIN_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {},
+  layers: [{ id: "ground", type: "background", paint: { "background-color": "#EAF1F6" } }],
+};
+
+/** Swaps to the plain style if the base style never arrives, and calls `onReady` once the map has loaded. */
+export function watchMap(map: MapLibreMap, onReady: () => void) {
+  let styleArrived = false;
+  map.once("styledata", () => {
+    styleArrived = true;
+  });
+  map.on("error", () => {
+    if (styleArrived) return; // a failed tile later on leaves our layers drawn
+    styleArrived = true;
+    map.setStyle(PLAIN_STYLE);
+  });
+  map.once("load", onReady);
 }
 
 export const collection = <T,>(features: T[]) => ({ type: "FeatureCollection" as const, features });
@@ -132,6 +153,7 @@ export function App() {
   const mapRef = useRef<MapLibreMap | null>(null);
   const locating = useRef<Promise<Device>>(Promise.resolve(undefined));
   const [data, setData] = useState<MapReply | null>(null);
+  const [mapReady, setMapReady] = useState(false);
   const [lastOk, setLastOk] = useState<Date | null>(null);
   const [offline, setOffline] = useState(false);
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
@@ -164,6 +186,7 @@ export function App() {
       center: NAGPUR,
       zoom: 13,
     });
+    watchMap(map, () => setMapReady(true));
     map.on("load", () => {
       map.addImage("thread", threadPattern());
       for (const id of ["strips", "sweep", "hits"]) map.addSource(id, { type: "geojson", data: collection([]) });
@@ -413,6 +436,7 @@ export function App() {
 
       <div className="map-wrap">
         <div ref={mapEl} className="map" />
+        {!mapReady && <p className="map-note">Loading map</p>}
         {mode.kind !== "idle" && <div className="centre-pin" aria-hidden="true" />}
       </div>
 

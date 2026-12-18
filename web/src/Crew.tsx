@@ -3,7 +3,7 @@ import { type GeoJSONSource, Map as MapLibreMap, setWorkerUrl } from "maplibre-g
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ago, collection, hitsGeoJSON, istTime, REASON_WORDS } from "./App.tsx";
+import { ago, collection, hitsGeoJSON, istTime, REASON_WORDS, watchMap } from "./App.tsx";
 import { ApiError, type CrewStretch, clearReport, crewSignIn, getCrewList } from "./api.ts";
 import { shrinkPhoto, uploadPhoto } from "./photo.ts";
 import { statusWords } from "./ReportView.tsx";
@@ -107,6 +107,7 @@ function CrewList({ token, signOut }: { token: string; signOut: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [mapReady, setMapReady] = useState(false);
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
 
@@ -135,6 +136,7 @@ function CrewList({ token, signOut }: { token: string; signOut: () => void }) {
       center: NAGPUR,
       zoom: 12,
     });
+    watchMap(map, () => setMapReady(true));
     map.on("load", () => {
       map.addSource("hits", { type: "geojson", data: collection([]) });
       map.addSource("pins", { type: "geojson", data: collection([]) });
@@ -238,6 +240,7 @@ function CrewList({ token, signOut }: { token: string; signOut: () => void }) {
       </section>
       <div className="map-wrap">
         <div ref={mapEl} className="map" />
+        {!mapReady && <p className="map-note">Loading map</p>}
       </div>
     </div>
   );

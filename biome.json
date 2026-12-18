@@ -9,6 +9,8 @@
       "!data/roads.json",
       "!data/.cache",
       "!package-lock.json",
+      "!test-results",
+      "!playwright-report",
       "!**/*.md"
     ]
   },
