@@ -57,6 +57,12 @@ Resources:
       OwnershipControls:
         Rules:
           - ObjectOwnership: BucketOwnerEnforced
+      CorsConfiguration: # the browser posts the signed form straight to S3
+        CorsRules:
+          - AllowedMethods: [POST]
+            AllowedOrigins: [!Ref AllowedOrigin, http://localhost:5173]
+            AllowedHeaders: ["*"]
+            MaxAge: 600
       LifecycleConfiguration:
         Rules:
           - Id: expire-photos
@@ -96,6 +102,15 @@ Resources:
         RoadsNear:
           Type: HttpApi
           Properties: { Path: /roads/near, Method: GET }
+        PostUpload:
+          Type: HttpApi
+          Properties: { Path: /uploads, Method: POST }
+        PostVote:
+          Type: HttpApi
+          Properties: { Path: "/reports/{id}/votes", Method: POST }
+        PostFlag:
+          Type: HttpApi
+          Properties: { Path: "/reports/{id}/flags", Method: POST }
 
   WindFunction:
     Type: AWS::Serverless::Function

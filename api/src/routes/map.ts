@@ -53,16 +53,16 @@ export async function map(event: ApiEvent, now: Date): Promise<Reply> {
   // shortcut: re-matches every strip on each read (about 3 ms each); store segment ids if reports grow past hundreds.
   const hit = new Map<string, Map<string, RoadSegment>>();
   for (const r of items) {
-    if (!r.strip) continue;
-    // The rider's picked road: its segments near the pin (a segment is at most 100 m long).
-    const picked = r.roadId
+    // The rider's picked road, or the road a photo matched: its segments near the pin (a segment is at most 100 m long).
+    const anchor = r.roadId ?? (r.type === "photo" ? r.stretchIds[0] : undefined);
+    const picked = anchor
       ? roads.filter(
           (s) =>
-            s.stretchId === r.roadId &&
+            s.stretchId === anchor &&
             distanceM(r, { lon: s.coords[0]?.[0] ?? 0, lat: s.coords[0]?.[1] ?? 0 }) <= NEAR_ROAD_M + 100,
         )
       : [];
-    for (const s of [...picked, ...segmentsHit(r.strip.polygon, roads)]) {
+    for (const s of [...picked, ...(r.strip ? segmentsHit(r.strip.polygon, roads) : [])]) {
       if (!hit.has(s.stretchId)) hit.set(s.stretchId, new Map());
       hit.get(s.stretchId)?.set(s.id, s);
     }
@@ -83,7 +83,7 @@ export async function map(event: ApiEvent, now: Date): Promise<Reply> {
   return json(200, {
     serverTime: now.toISOString(),
     windStatus: wind,
-    reports: items.map((r) => toPublic(r, callerHash)),
+    reports: await Promise.all(items.map((r) => toPublic(r, callerHash, now))),
     stretches,
   });
 }

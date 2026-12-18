@@ -3,6 +3,8 @@ import { health } from "../routes/health.ts";
 import { map } from "../routes/map.ts";
 import { postReport } from "../routes/reports.ts";
 import { roadsNear } from "../routes/roads.ts";
+import { postUpload } from "../routes/uploads.ts";
+import { postFlag, postVote } from "../routes/votes.ts";
 
 type Route = (event: ApiEvent, now: Date) => Promise<Reply>;
 
@@ -11,6 +13,9 @@ const routes: Record<string, Route> = {
   "GET /map": map,
   "POST /reports": postReport,
   "GET /roads/near": roadsNear,
+  "POST /uploads": postUpload,
+  "POST /reports/{id}/votes": postVote,
+  "POST /reports/{id}/flags": postFlag,
 };
 
 export async function handler(event: ApiEvent): Promise<Reply> {

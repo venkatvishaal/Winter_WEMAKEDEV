@@ -19,6 +19,16 @@ export interface ApiEvent {
   routeKey: string;
   headers: Record<string, string | undefined>;
   queryStringParameters?: Record<string, string | undefined>;
+  pathParameters?: Record<string, string | undefined>;
   body?: string;
   isBase64Encoded?: boolean;
+}
+
+/** Parsed JSON body, or undefined if it is not JSON (zod then refuses it). */
+export function readBody(event: ApiEvent): unknown {
+  try {
+    return JSON.parse(event.isBase64Encoded ? Buffer.from(event.body ?? "", "base64").toString() : (event.body ?? ""));
+  } catch {
+    return undefined;
+  }
 }

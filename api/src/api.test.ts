@@ -1,16 +1,33 @@
+import { HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import {
+  BatchGetCommand,
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  TransactWriteCommand,
+  UpdateCommand,
+} from "@aws-sdk/lib-dynamodb";
 import { mockClient } from "aws-sdk-client-mock";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { handler } from "./handlers/api.ts";
 
 const ddb = mockClient(DynamoDBDocumentClient);
 const ssm = mockClient(SSMClient);
+const s3 = mockClient(S3Client);
 const DEVICE = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 
 beforeEach(() => {
   ddb.reset();
   ssm.reset();
+  s3.reset();
+  // Fake keys, only so photo links can be signed offline. Never sent anywhere.
+  vi.stubEnv("AWS_ACCESS_KEY_ID", "AKIATESTNOTREAL");
+  vi.stubEnv("AWS_SECRET_ACCESS_KEY", "test-secret-not-real");
+  vi.stubEnv("AWS_REGION", "ap-southeast-2");
+  vi.stubEnv("PHOTO_BUCKET", "test-bucket");
+  ddb.on(UpdateCommand).resolves({});
   ssm.on(GetParameterCommand).resolves({ Parameter: { Value: "test-salt-not-real" } });
   ddb.on(PutCommand).resolves({});
   ddb.on(GetCommand).resolves({ Item: savedWind(10) });
@@ -183,4 +200,194 @@ test("an unnamed road in /map is named after the nearest named road", async () =
   const { stretchInfo, roads } = await import("./lib/roads.ts");
   const unnamed = roads.find((s) => s.name === "Unnamed road");
   expect(stretchInfo(unnamed?.stretchId ?? "")?.name).toMatch(/^(Road near .+|Unnamed road)$/);
+});
+
+// ---- Photos (phase 03). Object metadata below is labelled test data, not a real upload.
+const photo = {
+  space: "demo",
+  type: "photo",
+  lat: 21.1458,
+  lon: 79.0882,
+  level: "below",
+  photoKey: "demo/before/01KCXXXXXXXXXXXXXXXXXXXXXX.jpg",
+};
+
+test("a photo report checks the object, stores the key and returns a signed photoUrl", async () => {
+  s3.on(HeadObjectCommand).resolves({ ContentType: "image/jpeg", ContentLength: 400_000 });
+  const res = await post(photo);
+  expect(res.statusCode).toBe(201);
+  const { report } = JSON.parse(res.body);
+  expect(report).toMatchObject({ type: "photo", level: "below", status: "new", mine: true });
+  expect(report.photoUrl).toMatch(/X-Amz-Expires=900/);
+  expect(report.photoKey).toBeUndefined();
+  expect(ddb.commandCalls(PutCommand)[0]?.args[0].input.Item?.photoKey).toBe(photo.photoKey);
+});
+
+test("a photo that is not in S3 returns 422 photo_missing", async () => {
+  s3.on(HeadObjectCommand).rejects(Object.assign(new Error("NotFound"), { name: "NotFound" }));
+  const res = await post(photo);
+  expect(res.statusCode).toBe(422);
+  expect(JSON.parse(res.body).error.code).toBe("photo_missing");
+  expect(ddb.commandCalls(PutCommand)).toHaveLength(0);
+});
+
+test("a PNG or oversized object returns 422", async () => {
+  s3.on(HeadObjectCommand).resolves({ ContentType: "image/png", ContentLength: 1000 });
+  expect((await post(photo)).statusCode).toBe(422);
+  s3.on(HeadObjectCommand).resolves({ ContentType: "image/jpeg", ContentLength: 5_000_001 });
+  expect((await post(photo)).statusCode).toBe(422);
+});
+
+test("a photo without level returns 400; a key from the other space is refused", async () => {
+  const { level: _l, ...noLevel } = photo;
+  expect((await post(noLevel)).statusCode).toBe(400);
+  expect((await post({ ...photo, photoKey: "live/before/01KCXXXXXXXXXXXXXXXXXXXXXX.jpg" })).statusCode).toBe(400);
+});
+
+test("a photo on Sadar flyover at level flyover matches it and /map draws its line", async () => {
+  s3.on(HeadObjectCommand).resolves({ ContentType: "image/jpeg", ContentLength: 400_000 });
+  const { roads } = await import("./lib/roads.ts");
+  const [lon, lat] = roads.find((s) => s.stretchId === "flyover-sadar")?.coords[0] ?? [0, 0];
+  const { report } = JSON.parse((await post({ ...photo, lat, lon, level: "flyover" })).body);
+  expect(report.stretchIds).toEqual(["flyover-sadar"]);
+  ddb.on(QueryCommand).resolves({ Items: [ddb.commandCalls(PutCommand)[0]?.args[0].input.Item ?? {}] });
+  const map = JSON.parse(
+    (await handler({ routeKey: "GET /map", headers: {}, queryStringParameters: { space: "demo" } })).body,
+  );
+  const sadar = map.stretches.find((s: { id: string }) => s.id === "flyover-sadar");
+  expect(sadar.reason).toBe("new_photo");
+  expect(sadar.lines.coordinates.length).toBeGreaterThan(0);
+});
+
+test("POST /uploads returns a signed form with a server-made key; after needs a crew token", async () => {
+  const up = (body: unknown) =>
+    handler({ routeKey: "POST /uploads", headers: { "x-device-id": DEVICE }, body: JSON.stringify(body) });
+  const res = await up({ space: "demo", purpose: "before" });
+  expect(res.statusCode).toBe(200);
+  const body = JSON.parse(res.body);
+  expect(body.photoKey).toMatch(/^demo\/before\/[0-9A-Z]{26}\.jpg$/);
+  expect(body.fields.key).toBe(body.photoKey);
+  expect(body.fields["Content-Type"]).toBe("image/jpeg");
+  const policy = JSON.parse(Buffer.from(body.fields.Policy, "base64").toString());
+  expect(policy.conditions).toContainEqual(["content-length-range", 1, 5_000_000]);
+  expect((await up({ space: "demo", purpose: "after" })).statusCode).toBe(401);
+});
+
+// ---- Votes, flags and limits (phase 03). A tiny in-memory table stands in for DynamoDB:
+// it applies the transaction's ADD/SET and its "attribute_not_exists(pk)" check, nothing more.
+function fakeTable() {
+  const items = new Map<string, Record<string, unknown>>();
+  const key = (k: Record<string, unknown>) => `${k.pk}|${k.sk}`;
+  ddb.on(PutCommand).callsFake((input) => {
+    items.set(key(input.Item), { ...input.Item });
+    return {};
+  });
+  ddb.on(BatchGetCommand).callsFake((input) => {
+    const [table, req] =
+      Object.entries(input.RequestItems as Record<string, { Keys: Record<string, unknown>[] }>)[0] ?? [];
+    const found = (req?.Keys ?? []).map((k) => items.get(key(k))).filter(Boolean);
+    return { Responses: { [table ?? ""]: found } };
+  });
+  ddb.on(TransactWriteCommand).callsFake((input) => {
+    const [put, update] = input.TransactItems;
+    if (items.has(key(put.Put.Item))) {
+      throw Object.assign(new Error("cancelled"), {
+        name: "TransactionCanceledException",
+        CancellationReasons: [{ Code: "ConditionalCheckFailed" }, { Code: "None" }],
+      });
+    }
+    items.set(key(put.Put.Item), put.Put.Item);
+    const r = items.get(key(update.Update.Key)) ?? {};
+    const vals = update.Update.ExpressionAttributeValues;
+    for (const [, f, v] of update.Update.UpdateExpression.matchAll(/ADD (\w+) (:\w+)/g))
+      r[f] = Number(r[f] ?? 0) + vals[v];
+    for (const [, f, v] of update.Update.UpdateExpression.matchAll(/(\w+) = (:\w+)/g)) r[f] = vals[v];
+    return {};
+  });
+  return items;
+}
+
+const OTHER = [
+  "0b7e1d2c-3a4f-4b5c-9d6e-7f8091a2b3c4",
+  "1c2d3e4f-5a6b-4c7d-8e9f-a0b1c2d3e4f5",
+  "2d3e4f5a-6b7c-4d8e-9fa0-b1c2d3e4f5a6",
+];
+const act = (id: string, what: "votes" | "flags", device: string, body: unknown = {}) =>
+  handler({
+    routeKey: `POST /reports/{id}/${what}`,
+    headers: { "x-device-id": device },
+    pathParameters: { id },
+    body: JSON.stringify(body),
+  });
+
+async function postedPhoto() {
+  fakeTable();
+  s3.on(HeadObjectCommand).resolves({ ContentType: "image/jpeg", ContentLength: 400_000 });
+  return JSON.parse((await post(photo)).body).report.id as string;
+}
+
+test("votes: 409 on a repeat, 403 on own report, two gone give gone, a later still gives confirmed", async () => {
+  const id = await postedPhoto();
+  expect(JSON.parse((await act(id, "votes", DEVICE, { vote: "still" })).body).error.code).toBe("own_report");
+
+  const g1 = await act(id, "votes", OTHER[0] ?? "", { vote: "gone" });
+  expect(JSON.parse(g1.body).report).toMatchObject({ goneCount: 1, status: "new" });
+  const again = await act(id, "votes", OTHER[0] ?? "", { vote: "gone" });
+  expect(again.statusCode).toBe(409);
+  expect(JSON.parse(again.body).error.code).toBe("already_voted");
+
+  const g2 = await act(id, "votes", OTHER[1] ?? "", { vote: "gone" });
+  expect(JSON.parse(g2.body).report.status).toBe("gone");
+
+  const still = await act(id, "votes", OTHER[2] ?? "", { vote: "still" });
+  expect(still.statusCode).toBe(200);
+  expect(JSON.parse(still.body).report).toMatchObject({ status: "confirmed", goneCount: 0, stillCount: 1 });
+});
+
+test("votes: unknown report is 404, bad vote is 400", async () => {
+  await postedPhoto();
+  expect((await act("20261219-01KCXXXXXXXXXXXXXXXXXXXXXX", "votes", OTHER[0] ?? "", { vote: "gone" })).statusCode).toBe(
+    404,
+  );
+  expect((await act("nope", "votes", OTHER[0] ?? "", { vote: "gone" })).statusCode).toBe(404);
+});
+
+test("live votes need the phone within 300 m with accuracy of 100 m or better", async () => {
+  const items = fakeTable();
+  const near = { lat: 21.1458, lon: 79.0882, accuracyM: 10 };
+  const res = await post({ ...cut, space: "live", device: near });
+  const id = JSON.parse(res.body).report.id;
+  expect([...items.values()][0]?.space).toBe("live");
+  const far = await act(id, "votes", OTHER[0] ?? "", { vote: "still", device: { ...near, lat: 21.1488 } });
+  expect(JSON.parse(far.body).error.code).toBe("too_far");
+  const fuzzy = await act(id, "votes", OTHER[0] ?? "", { vote: "still", device: { ...near, accuracyM: 150 } });
+  expect(JSON.parse(fuzzy.body).error.code).toBe("too_far");
+  expect((await act(id, "votes", OTHER[0] ?? "", { vote: "still" })).statusCode).toBe(400);
+  expect((await act(id, "votes", OTHER[0] ?? "", { vote: "still", device: near })).statusCode).toBe(200);
+});
+
+test("three flags from three ids give status hidden; a repeat flag is 409", async () => {
+  const id = await postedPhoto();
+  await act(id, "flags", OTHER[0] ?? "");
+  expect((await act(id, "flags", OTHER[0] ?? "")).statusCode).toBe(409);
+  await act(id, "flags", OTHER[1] ?? "");
+  const third = await act(id, "flags", OTHER[2] ?? "");
+  expect(JSON.parse(third.body).report.status).toBe("hidden");
+});
+
+test("the eleventh write in 10 minutes returns 429 slow_down", async () => {
+  // Counter stand-in: honours the limit's condition "count < 10".
+  let count = 0;
+  ddb.on(UpdateCommand).callsFake((input) => {
+    if (count >= input.ExpressionAttributeValues[":max"])
+      throw Object.assign(new Error("cond"), { name: "ConditionalCheckFailedException" });
+    count++;
+    return {};
+  });
+  const codes = [];
+  for (let i = 0; i < 11; i++) codes.push((await post(cut)).statusCode);
+  expect(codes.slice(0, 10).every((c) => c === 201)).toBe(true);
+  expect(codes[10]).toBe(429);
+  const key = ddb.commandCalls(UpdateCommand)[0]?.args[0].input.Key;
+  expect(key?.pk).toMatch(/^C#write#[0-9a-f]{32}$/);
 });

@@ -1,4 +1,4 @@
-// Checks the live API in the demo space: health, post, read back, bad input. Deletes what it made.
+// Checks the live API in the demo space: health, post, read back, bad input, photo, votes, flags. Deletes what it made.
 // Reads VITE_API_URL from the environment or web/.env.local. Deleting uses your local AWS credentials.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -87,13 +87,102 @@ const made: string[] = report?.id ? [report.id] : [];
 const bad = await fetch(`${BASE}/reports`, { method: "POST", headers, body: JSON.stringify({ ...cut, lat: 95 }) });
 check("POST /reports lat 95", bad.status === 400 && (await bad.json()).error?.code === "invalid_input");
 
+// Photo, votes and flags (phase 03). The photo is filler bytes with a JPEG header: labelled test data, not a picture.
+const photoKeys: string[] = [];
+{
+  const form = await fetch(`${BASE}/uploads`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ space: "demo", purpose: "before" }),
+  });
+  const { url, fields, photoKey } = await form.json();
+  check("POST /uploads signed form", form.status === 200 && /^demo\/before\/.+\.jpg$/.test(photoKey ?? ""));
+  const body = new FormData();
+  for (const [k, v] of Object.entries(fields ?? {})) body.append(k, v as string);
+  const bytes = new Uint8Array(50_000);
+  bytes.set([0xff, 0xd8, 0xff]);
+  body.append("file", new Blob([bytes], { type: "image/jpeg" }));
+  const s3 = await fetch(url, { method: "POST", body });
+  check("S3 accepts the signed upload", s3.status === 204, `status ${s3.status}`);
+  if (s3.ok) photoKeys.push(photoKey);
+
+  const res = await fetch(`${BASE}/reports`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ space: "demo", type: "photo", lat: 21.1458, lon: 79.0882, level: "below", photoKey }),
+  });
+  const photo = (await res.json()).report;
+  if (photo?.id) made.push(photo.id);
+  check("POST /reports photo", res.status === 201 && photo?.status === "new", `status ${res.status}`);
+  const img = photo?.photoUrl ? await fetch(photo.photoUrl) : undefined;
+  check("Signed photoUrl opens the photo", img?.status === 200, `status ${img?.status}`);
+  const plain = await fetch(`${url}${photoKey}`);
+  check("Plain object address is refused", plain.status === 403, `status ${plain.status}`);
+
+  const noPhoto = await fetch(`${BASE}/reports`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      space: "demo",
+      type: "photo",
+      lat: 21.1458,
+      lon: 79.0882,
+      level: "below",
+      photoKey: "demo/before/01KCXXXXXXXXXXXXXXXXXXXXXX.jpg",
+    }),
+  });
+  check("Photo report without an upload is 422", noPhoto.status === 422);
+
+  const second = { ...headers, "x-device-id": randomUUID() };
+  const vote = (h: Record<string, string>, v: string) =>
+    fetch(`${BASE}/reports/${photo?.id}/votes`, { method: "POST", headers: h, body: JSON.stringify({ vote: v }) });
+  const still = await vote(second, "still");
+  check(
+    "Second phone votes still: confirmed",
+    still.status === 200 && (await still.json()).report?.status === "confirmed",
+  );
+  check("Same vote again is 409", (await vote(second, "still")).status === 409);
+  check("Vote on own report is 403", (await vote(headers, "gone")).status === 403);
+  const flag = await fetch(`${BASE}/reports/${photo?.id}/flags`, {
+    method: "POST",
+    headers: { ...headers, "x-device-id": randomUUID() },
+    body: "{}",
+  });
+  check("Flag from a third phone", flag.status === 200);
+}
+
+const ddb = (...args: string[]) => execFileSync("aws", ["dynamodb", ...args, "--region", region]).toString();
 for (const id of made) {
-  const key = JSON.stringify({ pk: { S: `R#demo#nagpur#${id.slice(0, 8)}` }, sk: { S: id } });
   try {
-    execFileSync("aws", ["dynamodb", "delete-item", "--table-name", "ManjaWatch", "--key", key, "--region", region]);
-    check("Delete own test item", true);
+    const key = JSON.stringify({ pk: { S: `R#demo#nagpur#${id.slice(0, 8)}` }, sk: { S: id } });
+    ddb("delete-item", "--table-name", "ManjaWatch", "--key", key);
+    // Votes and flags for this report.
+    const votes = JSON.parse(
+      ddb(
+        "query",
+        "--table-name",
+        "ManjaWatch",
+        "--key-condition-expression",
+        "pk = :p",
+        "--expression-attribute-values",
+        JSON.stringify({ ":p": { S: `V#${id}` } }),
+        "--projection-expression",
+        "pk, sk",
+      ),
+    ).Items as { pk: { S: string }; sk: { S: string } }[];
+    for (const v of votes) ddb("delete-item", "--table-name", "ManjaWatch", "--key", JSON.stringify(v));
+    check("Delete own test item", true, votes.length ? `and ${votes.length} votes or flags` : "");
   } catch {
     check("Delete own test item", false);
+  }
+}
+const bucket = process.env.PHOTO_BUCKET ?? "manja-watch-photobucket-s74yvr0rneiz";
+for (const key of photoKeys) {
+  try {
+    execFileSync("aws", ["s3", "rm", `s3://${bucket}/${key}`, "--region", region, "--only-show-errors"]);
+    check("Delete own test photo", true);
+  } catch {
+    check("Delete own test photo", false);
   }
 }
 

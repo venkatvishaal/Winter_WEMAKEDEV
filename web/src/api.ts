@@ -47,8 +47,35 @@ export interface CutInput {
   device?: { lat: number; lon: number; accuracyM: number };
 }
 
+/** Phone location, or undefined when location is off. */
+export type Device = CutInput["device"];
+
 export const postCut = (input: CutInput) =>
   call<{ report: Report }>("/reports", { method: "POST", body: JSON.stringify({ ...input, type: "cut" }) });
 
 export const getRoadsNear = (lat: number, lon: number) =>
   call<{ roads: NearRoad[] }>(`/roads/near?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`);
+
+export const getUploadForm = (space: Space) =>
+  call<{ url: string; fields: Record<string, string>; photoKey: string }>("/uploads", {
+    method: "POST",
+    body: JSON.stringify({ space, purpose: "before" }),
+  });
+
+export interface PhotoInput {
+  space: Space;
+  lat: number;
+  lon: number;
+  level: "flyover" | "below";
+  photoKey: string;
+  device: Device;
+}
+
+export const postPhoto = (input: PhotoInput) =>
+  call<{ report: Report }>("/reports", { method: "POST", body: JSON.stringify({ ...input, type: "photo" }) });
+
+export const postVote = (id: string, vote: "still" | "gone", device: Device) =>
+  call<{ report: Report }>(`/reports/${id}/votes`, { method: "POST", body: JSON.stringify({ vote, device }) });
+
+export const postFlag = (id: string) =>
+  call<{ report: Report }>(`/reports/${id}/flags`, { method: "POST", body: "{}" });

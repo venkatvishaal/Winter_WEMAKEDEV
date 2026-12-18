@@ -3,14 +3,15 @@ import { type GeoJSONSource, Map as MapLibreMap, setWorkerUrl } from "maplibre-g
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type CutInput, getMap, getRoadsNear, type MapReply, type MapStretch, postCut } from "./api.ts";
+import { type Device, getMap, getRoadsNear, type MapReply, type MapStretch, postCut, postPhoto } from "./api.ts";
+import { shrinkPhoto, uploadPhoto } from "./photo.ts";
+import { ReportView, statusWords } from "./ReportView.tsx";
 
 setWorkerUrl(workerUrl);
 
 const NAGPUR: [number, number] = [79.0882, 21.1458];
 const POLL_MS = 4000;
 const LOCATION_NEEDED = "Turn on location to post. The pin must be within 1 km of your phone.";
-type Device = CutInput["device"];
 const space: Space = new URLSearchParams(location.search).get("space") === "demo" ? "demo" : "live";
 
 const istTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
@@ -104,13 +105,23 @@ function pinsGeoJSON(reports: Report[]) {
     type: "FeatureCollection" as const,
     features: reports.map((r) => ({
       type: "Feature" as const,
-      properties: { id: r.id },
+      properties: { id: r.id, photo: r.type === "photo", faded: r.status === "unchecked" },
       geometry: { type: "Point" as const, coordinates: [r.lon, r.lat] },
     })),
   };
 }
 
 type Mode = { kind: "idle" } | { kind: "placing" } | { kind: "posting" };
+type What = "cut" | "photo";
+type Level = "flyover" | "below";
+/** Photo picker states (docs/DESIGN.md): empty, preview while uploading with percent, ready, failed with "Try again". */
+type Pic =
+  | { state: "empty" }
+  | { state: "uploading"; preview: string; blob: Blob; percent: number }
+  | { state: "ready"; preview: string; blob: Blob; key: string }
+  | { state: "failed"; preview: string; blob: Blob };
+const PHOTO_SAFETY =
+  "Park somewhere safe first. Do not touch the string. Keep faces and number plates out of the photo.";
 
 export function App() {
   const mapEl = useRef<HTMLDivElement>(null);
@@ -124,6 +135,10 @@ export function App() {
   const [height, setHeight] = useState<Height>("medium");
   const [nearRoads, setNearRoads] = useState<NearRoad[] | null>(null);
   const [roadId, setRoadId] = useState<string>("");
+  const [what, setWhat] = useState<What>("cut");
+  const [level, setLevel] = useState<Level | null>(null);
+  const [pic, setPic] = useState<Pic>({ state: "empty" });
+  const [selected, setSelected] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -187,11 +202,24 @@ export function App() {
         type: "circle",
         source: "pins",
         paint: {
-          "circle-radius": 9,
-          "circle-color": "#FFB000",
-          "circle-stroke-color": "#10233F",
+          "circle-radius": ["case", ["get", "photo"], 11, 9],
+          // Magenta means seen by people, yellow means estimated.
+          "circle-color": ["case", ["get", "photo"], "#B00E4F", "#FFB000"],
+          "circle-stroke-color": ["case", ["get", "photo"], "#FFFFFF", "#10233F"],
           "circle-stroke-width": 3,
+          "circle-opacity": ["case", ["get", "faded"], 0.45, 1],
+          "circle-stroke-opacity": ["case", ["get", "faded"], 0.45, 1],
         },
+      });
+      map.on("click", "pins", (e) => {
+        const id = e.features?.[0]?.properties?.id;
+        if (typeof id === "string") setSelected(id);
+      });
+      map.on("mouseenter", "pins", () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", "pins", () => {
+        map.getCanvas().style.cursor = "";
       });
       void refresh();
     });
@@ -226,8 +254,8 @@ export function App() {
     (map?.getSource("hits") as GeoJSONSource | undefined)?.setData(hitsGeoJSON(data?.stretches ?? []));
   }, [data]);
 
-  // While placing, list the named roads near the centre pin, refreshed when the map stops moving.
-  const placing = mode.kind !== "idle";
+  // While placing a kite cut, list the named roads near the centre pin, refreshed when the map stops moving.
+  const placing = mode.kind !== "idle" && what === "cut";
   useEffect(() => {
     const map = mapRef.current;
     if (!placing || !map) return;
@@ -275,12 +303,38 @@ export function App() {
     });
   }
 
-  function startPlacing() {
+  function startPlacing(next: What) {
+    setWhat(next);
+    setLevel(null);
+    setPic({ state: "empty" });
+    setSelected(null);
     setMessage(null);
     setNearRoads(null);
     setRoadId("");
     setMode({ kind: "placing" });
     locating.current = locate(true);
+  }
+
+  async function upload(blob: Blob, preview: string) {
+    setPic({ state: "uploading", preview, blob, percent: 0 });
+    try {
+      const key = await uploadPhoto(space, blob, (percent) => setPic({ state: "uploading", preview, blob, percent }));
+      setPic({ state: "ready", preview, blob, key });
+    } catch {
+      setPic({ state: "failed", preview, blob });
+    }
+  }
+
+  async function pickPhoto(file: File | undefined) {
+    if (!file) return;
+    if (pic.state !== "empty") URL.revokeObjectURL(pic.preview);
+    try {
+      const blob = await shrinkPhoto(file);
+      await upload(blob, URL.createObjectURL(blob));
+    } catch {
+      setPic({ state: "empty" });
+      setMessage("Could not read this photo. Try another one.");
+    }
   }
 
   async function post() {
@@ -294,6 +348,21 @@ export function App() {
     if (space === "live" && !device) {
       setMessage(LOCATION_NEEDED);
       setMode({ kind: "placing" });
+      return;
+    }
+    if (what === "photo") {
+      if (pic.state !== "ready" || !level) return setMode({ kind: "placing" });
+      try {
+        await postPhoto({ space, lat: c.lat, lon: c.lng, level, photoKey: pic.key, device });
+        URL.revokeObjectURL(pic.preview);
+        setPic({ state: "empty" });
+        setMessage("Photo posted");
+        setMode({ kind: "idle" });
+        await refresh();
+      } catch (e) {
+        setMessage((e as Error).message);
+        setMode({ kind: "placing" });
+      }
       return;
     }
     try {
@@ -318,6 +387,17 @@ export function App() {
   }
 
   const reports = [...(data?.reports ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const chosen = reports.find((r) => r.id === selected);
+  const photoBlocker =
+    pic.state === "empty"
+      ? "Take or choose a photo first."
+      : pic.state === "uploading"
+        ? `Uploading photo, ${pic.percent}%`
+        : pic.state === "failed"
+          ? null
+          : !level
+            ? "Choose flyover or road below."
+            : null;
 
   return (
     <div className={mode.kind === "idle" ? "app" : "app placing"}>
@@ -361,12 +441,14 @@ export function App() {
         {reports.length > 0 && <h2 className="heading">Reports</h2>}
         <ul>
           {reports.map((r) => (
-            <li key={r.id} className="row">
+            <li key={r.id} className={`row report ${r.type} ${r.status}`}>
               <span className="bar" />
-              <div>
+              <button type="button" className="row-button" onClick={() => setSelected(r.id)}>
                 <div>
-                  Kite cut
-                  {r.roadId && ` on ${data?.stretches.find((s) => s.id === r.roadId)?.name ?? "a picked road"}`}
+                  {r.type === "photo" ? `Photo of string, ${statusWords(r).toLowerCase()}` : "Kite cut"}
+                  {r.type === "cut" &&
+                    r.roadId &&
+                    ` on ${data?.stretches.find((s) => s.id === r.roadId)?.name ?? "a picked road"}`}
                   {r.mine ? " (yours)" : ""}
                   {r.wind?.source === "none" && <span className="muted"> · Wind unknown</span>}
                   {r.space === "demo" && <span className="tag">Test post</span>}
@@ -374,7 +456,7 @@ export function App() {
                 <div className="muted">
                   {istTime.format(new Date(r.createdAt))} IST, {ago(r.createdAt, data?.serverTime ?? r.createdAt)}
                 </div>
-              </div>
+              </button>
             </li>
           ))}
         </ul>
@@ -382,10 +464,78 @@ export function App() {
 
       <footer className="actions">
         {message && <p className="message">{message}</p>}
-        {mode.kind === "idle" ? (
-          <button type="button" onClick={startPlacing}>
-            Kite cut here
-          </button>
+        {mode.kind === "idle" && chosen && data ? (
+          <ReportView
+            report={chosen}
+            serverTime={data.serverTime}
+            ago={ago}
+            locate={() => locate(false)}
+            onDone={(m) => {
+              setMessage(m);
+              void refresh();
+            }}
+            onClose={() => setSelected(null)}
+          />
+        ) : mode.kind === "idle" ? (
+          <div className="pair">
+            <button type="button" onClick={() => startPlacing("cut")}>
+              Kite cut here
+            </button>
+            <button type="button" onClick={() => startPlacing("photo")}>
+              String seen here
+            </button>
+          </div>
+        ) : what === "photo" ? (
+          <>
+            <p className="help">Move the map so the pin is on the string. {PHOTO_SAFETY}</p>
+            <div className="picker">
+              {pic.state !== "empty" && <img className="preview" src={pic.preview} alt="Your photo, before posting" />}
+              <label className="pick">
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => void pickPhoto(e.target.files?.[0])}
+                />
+                {pic.state === "empty" ? "Take or choose a photo" : "Change photo"}
+              </label>
+              {pic.state === "uploading" && (
+                <progress max={100} value={pic.percent} aria-label="Uploading photo">
+                  {pic.percent}%
+                </progress>
+              )}
+              {pic.state === "failed" && (
+                <div>
+                  <p className="message">Upload failed. Check your connection.</p>
+                  <button type="button" className="secondary" onClick={() => void upload(pic.blob, pic.preview)}>
+                    Try again
+                  </button>
+                </div>
+              )}
+            </div>
+            <fieldset className="heights">
+              <legend>Where is the string?</legend>
+              {(["flyover", "below"] as const).map((l) => (
+                <label key={l}>
+                  <input type="radio" name="level" value={l} checked={level === l} onChange={() => setLevel(l)} />
+                  {l === "flyover" ? "On the flyover" : "On the road below"}
+                </label>
+              ))}
+            </fieldset>
+            {photoBlocker && <p className="muted">{photoBlocker}</p>}
+            <div className="pair">
+              <button type="button" className="secondary" onClick={() => setMode({ kind: "idle" })}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={post}
+                disabled={mode.kind === "posting" || pic.state !== "ready" || !level}
+              >
+                {mode.kind === "posting" ? "Posting" : "Post photo"}
+              </button>
+            </div>
+          </>
         ) : (
           <>
             <p className="help">
