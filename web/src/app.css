@@ -1,11 +1,5 @@
 :root {
-  --ground: #eaf1f6;
-  --sheet: #ffffff;
-  --ink: #10233f;
-  --muted: #4a5b70;
-  --string: #ffb000;
-  --action: #1b4fa3;
-  font-family: "Mukta", system-ui, sans-serif;
+  font: var(--body);
   color: var(--ink);
   background: var(--ground);
 }
@@ -39,10 +33,16 @@ body,
 .top {
   grid-area: top;
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: var(--s3);
   align-items: center;
-  padding: 8px 16px;
+  padding: var(--s2) var(--s4);
   background: var(--sheet);
+}
+
+.title {
+  margin: 0;
+  font: var(--title);
 }
 
 .map-wrap {
@@ -74,7 +74,7 @@ body,
   top: 50%;
   width: 24px;
   height: 24px;
-  margin: -24px 0 0 -12px;
+  margin: -24px 0 0 -12px; /* pin tip on the centre */
   border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg);
   background: var(--string);
@@ -97,13 +97,13 @@ body,
 
 .row {
   display: flex;
-  gap: 12px;
-  padding: 8px 16px;
-  border-bottom: 1px solid #d5dde5;
+  gap: var(--s3);
+  padding: var(--s2) var(--s4);
+  border-bottom: 1px solid var(--line);
 }
 
 .bar {
-  width: 6px;
+  width: var(--bar);
   background: var(--string);
 }
 
@@ -113,41 +113,42 @@ body,
 }
 
 .status {
-  padding: 8px 16px;
+  padding: var(--s2) var(--s4);
   margin: 0;
 }
 
 .tag {
-  margin-left: 8px;
-  padding: 0 8px;
+  margin-left: var(--s2);
+  padding: 0 var(--s2);
   border: 1px solid var(--ink);
-  border-radius: 6px;
-  font-size: 0.85em;
+  border-radius: var(--radius);
+  font: var(--small);
+  white-space: nowrap;
 }
 
 .actions {
   grid-area: actions;
-  padding: 12px 16px;
+  padding: var(--s3) var(--s4);
   background: var(--sheet);
   border-top: 1px solid var(--muted);
 }
 
 .actions p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--s2);
 }
 
 .pair {
   display: flex;
-  gap: 8px;
+  gap: var(--s2);
 }
 
 button {
   width: 100%;
-  min-height: 48px;
+  min-height: var(--target);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--action);
-  color: #fff;
+  color: var(--on-colour);
   font: inherit;
   font-weight: 600;
 }
@@ -157,8 +158,8 @@ button:hover {
 }
 
 button:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
+  outline: var(--ring);
+  outline-offset: var(--ring-gap);
 }
 
 button:disabled {
@@ -173,30 +174,27 @@ button.secondary {
 
 @media (min-width: 820px) {
   .app {
-    grid-template: "top top" auto "list map" 1fr "actions map" auto / 360px 1fr;
+    grid-template: "top top" auto "list map" 1fr "actions map" auto / var(--column) 1fr;
   }
 }
 
 .wind {
   margin-left: auto;
-  padding: 0 8px;
+  padding: 0 var(--s2);
   background: var(--string);
   color: var(--ink);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .heading {
   margin: 0;
-  padding: 8px 16px 0;
-  font-size: 20px;
-  line-height: 26px;
+  padding: var(--s2) var(--s4) 0;
+  font: var(--stretch);
   font-weight: 700;
 }
 
 .name {
-  font-size: 20px;
-  line-height: 26px;
-  font-weight: 600;
+  font: var(--stretch);
 }
 
 /* Reason bars: pattern as well as colour, so colour is never the only sign. */
@@ -206,7 +204,7 @@ button.secondary {
 
 .row.confirmed_photo .bar,
 .row.new_photo .bar {
-  background: #b00e4f;
+  background: var(--seen);
 }
 
 .row.unchecked {
@@ -215,23 +213,23 @@ button.secondary {
 
 .row.unchecked .bar {
   background: none;
-  border-left: 6px dashed var(--muted);
+  border-left: var(--bar) dashed var(--muted);
 }
 
 .heights {
   display: flex;
-  gap: 8px;
-  margin: 0 0 8px;
+  gap: var(--s2);
+  margin: 0 0 var(--s2);
   padding: 0;
   border: 0;
 }
 
 .heights legend {
-  padding: 0 0 4px;
+  padding: 0 0 var(--s1);
 }
 
 .roads {
-  margin: 0 0 8px;
+  margin: 0 0 var(--s2);
   padding: 0;
   border: 0;
   max-height: 30vh;
@@ -239,50 +237,50 @@ button.secondary {
 }
 
 .roads legend {
-  padding: 0 0 4px;
+  padding: 0 0 var(--s1);
 }
 
 .roads label {
   display: flex;
-  gap: 8px;
+  gap: var(--s2);
   align-items: center;
-  min-height: 48px;
-  padding: 0 12px;
-  margin-bottom: 4px;
+  min-height: var(--target);
+  padding: 0 var(--s3);
+  margin-bottom: var(--s1);
   border: 2px solid var(--action);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .heights label {
   flex: 1;
   display: flex;
-  gap: 6px;
+  gap: var(--s2);
   align-items: center;
   justify-content: center;
-  min-height: 48px;
+  min-height: var(--target);
   border: 2px solid var(--action);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .heights label:has(input:checked),
 .roads label:has(input:checked) {
   background: var(--action);
-  color: #fff;
+  color: var(--on-colour);
 }
 
 .heights label:has(input:focus-visible),
 .roads label:has(input:focus-visible) {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
+  outline: var(--ring);
+  outline-offset: var(--ring-gap);
 }
 
 .roads label:has(input:checked) .muted {
-  color: #fff;
+  color: var(--on-colour);
 }
 
 /* Phase 03: photos, report view and votes. Magenta means seen by people. */
 .row.report.photo .bar {
-  background: #b00e4f;
+  background: var(--seen);
 }
 
 .row.report.unchecked {
@@ -291,24 +289,24 @@ button.secondary {
 
 .row.report.unchecked .bar {
   background: none;
-  border-left: 6px dashed var(--muted);
+  border-left: var(--bar) dashed var(--muted);
 }
 
 .row-button {
   all: unset;
   flex: 1;
   cursor: pointer;
-  min-height: 48px;
+  min-height: var(--target);
 }
 
 .row-button:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
+  outline: var(--ring);
+  outline-offset: var(--ring-gap);
 }
 
 .report-view {
   display: grid;
-  gap: 8px;
+  gap: var(--s2);
 }
 
 .report-view p {
@@ -331,13 +329,13 @@ button.secondary {
 
 /* A small thumbnail beside the button, so the map keeps room to move the pin on a phone. */
 .preview {
-  width: 72px;
-  height: 72px;
+  width: var(--thumb);
+  height: var(--thumb);
   object-fit: cover;
 }
 
 .report-status.confirmed {
-  color: #b00e4f;
+  color: var(--seen);
   font-weight: 600;
 }
 
@@ -355,24 +353,24 @@ button.link {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
 }
 
 .pick {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
+  min-height: var(--target);
   border: 2px solid var(--action);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--action);
   cursor: pointer;
 }
 
 .pick:has(input:focus-visible) {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
+  outline: var(--ring);
+  outline-offset: var(--ring-gap);
 }
 
 .picker > :not(.preview, .pick) {
@@ -408,7 +406,7 @@ progress {
 
 @media (min-width: 820px) {
   .crew {
-    grid-template: "top top" auto "list map" 1fr / 360px 1fr;
+    grid-template: "top top" auto "list map" 1fr / var(--column) 1fr;
   }
 
   .crew .map-wrap {
@@ -436,15 +434,15 @@ progress {
 
 .rank {
   min-width: 2ch;
-  font-size: 40px;
-  line-height: 44px;
+  font-size: var(--rank-size);
+  line-height: var(--rank-line);
   font-weight: 700;
   text-align: right;
 }
 
 .crew-body {
   display: grid;
-  gap: 8px;
+  gap: var(--s2);
   flex: 1;
   min-width: 0;
 }
@@ -462,9 +460,9 @@ progress {
 .crew-report {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed #d5dde5;
+  gap: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px dashed var(--line);
 }
 
 .crew-report > :only-child {
@@ -472,28 +470,71 @@ progress {
 }
 
 .crew-sign-in {
-  max-width: 360px;
+  max-width: var(--column);
   margin: 0 auto;
-  padding: 32px 16px;
+  padding: var(--s6) var(--s4);
 }
 
 .crew-sign-in form {
   display: grid;
-  gap: 12px;
+  gap: var(--s3);
 }
 
 .crew-sign-in label {
   display: grid;
-  gap: 4px;
+  gap: var(--s1);
 }
 
 .crew-sign-in input {
-  min-height: 48px;
+  min-height: var(--target);
   font: inherit;
-  padding: 0 12px;
+  padding: 0 var(--s3);
   border: 2px solid var(--ink);
 }
 
-.crew-sign-in .heading {
-  padding: 0 0 8px;
+.crew-sign-in .title {
+  padding: 0 0 var(--s2);
+}
+
+/* Component states and motion (DESIGN "Component states", "Motion"). */
+button:disabled {
+  cursor: not-allowed;
+  filter: none;
+}
+
+.row.selected {
+  background: var(--ground);
+}
+
+.row.just-confirmed {
+  animation: confirmed var(--highlight-ms) ease-out;
+}
+
+@keyframes confirmed {
+  from {
+    background: color-mix(in srgb, var(--seen) 20%, var(--sheet));
+  }
+}
+
+/* The placing panel slides up after a tap. */
+.app.placing .actions {
+  animation: slide-up var(--slide-ms) ease-out;
+}
+
+@keyframes slide-up {
+  from {
+    transform: translateY(var(--s6));
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row.just-confirmed,
+  .app.placing .actions {
+    animation: none;
+  }
+}
+
+a {
+  color: var(--action);
 }

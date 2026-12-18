@@ -3,7 +3,7 @@ import { type GeoJSONSource, Map as MapLibreMap, setWorkerUrl } from "maplibre-g
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ago, collection, hitsGeoJSON, istTime, REASON_WORDS, watchMap } from "./App.tsx";
+import { ago, collection, colour, hitsGeoJSON, istTime, REASON_WORDS, watchMap } from "./App.tsx";
 import { ApiError, type CrewStretch, clearReport, crewSignIn, getCrewList } from "./api.ts";
 import { shrinkPhoto, uploadPhoto } from "./photo.ts";
 import { statusWords } from "./ReportView.tsx";
@@ -78,7 +78,7 @@ function SignIn({ onDone }: { onDone: (s: Session) => void }) {
 
   return (
     <main className="crew-sign-in">
-      <h1 className="heading">Crew sign-in</h1>
+      <h1 className="title">Crew sign-in</h1>
       <form onSubmit={submit}>
         <label>
           Passcode
@@ -91,6 +91,7 @@ function SignIn({ onDone }: { onDone: (s: Session) => void }) {
           />
         </label>
         {error && <p className="message">{error}</p>}
+        {!passcode && <p className="muted">Type the passcode to sign in.</p>}
         <button type="submit" disabled={busy || !passcode}>
           {busy ? "Signing in" : "Sign in"}
         </button>
@@ -145,14 +146,14 @@ function CrewList({ token, signOut }: { token: string; signOut: () => void }) {
         type: "line",
         source: "hits",
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#10233F", "line-width": 9 },
+        paint: { "line-color": colour("--ink"), "line-width": 9 },
       });
       map.addLayer({
         id: "hits",
         type: "line",
         source: "hits",
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#FFB000", "line-width": 4 },
+        paint: { "line-color": colour("--string"), "line-width": 4 },
       });
       map.addLayer({
         id: "pins",
@@ -160,8 +161,8 @@ function CrewList({ token, signOut }: { token: string; signOut: () => void }) {
         source: "pins",
         paint: {
           "circle-radius": 8,
-          "circle-color": ["case", ["get", "photo"], "#B00E4F", "#FFB000"],
-          "circle-stroke-color": "#10233F",
+          "circle-color": ["case", ["get", "photo"], colour("--seen"), colour("--string")],
+          "circle-stroke-color": colour("--ink"),
           "circle-stroke-width": 2,
         },
       });
@@ -192,7 +193,7 @@ function CrewList({ token, signOut }: { token: string; signOut: () => void }) {
   return (
     <div className="crew">
       <header className="top">
-        <strong>Crew list</strong>
+        <h1 className="title">Crew list</h1>
         {space === "demo" && <span className="tag">Test posts</span>}
         <button type="button" className="link" onClick={signOut}>
           Sign out
@@ -320,9 +321,10 @@ function CrewReport(props: {
             {after.state === "empty" ? "Add after photo (optional)" : "Change after photo"}
           </label>
           {after.state === "uploading" && (
-            <progress max={100} value={after.percent} aria-label="Uploading after photo">
-              {after.percent}%
-            </progress>
+            <>
+              <progress max={100} value={after.percent} aria-hidden="true" />
+              <p className="muted">Uploading {after.percent}%. Mark cleared works once it is done.</p>
+            </>
           )}
           {after.state === "failed" && <p className="message">Upload failed. Pick the photo again.</p>}
         </div>

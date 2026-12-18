@@ -47,12 +47,15 @@ function windText(w: Wind | null): string {
   return `Wind ${w.speedMs.toFixed(1)} m/s from ${COMPASS[Math.round(w.fromDeg / 45) % 8]}, ${istTime.format(new Date(w.at))} IST`;
 }
 
+/** A colour from tokens.css, because MapLibre paint needs a literal value. */
+export const colour = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
 // Plain ground when OpenFreeMap fails, so our own lines, strips and pins still draw (ARCHITECTURE "When something fails").
-const PLAIN_STYLE: StyleSpecification = {
+const plainStyle = (): StyleSpecification => ({
   version: 8,
   sources: {},
-  layers: [{ id: "ground", type: "background", paint: { "background-color": "#EAF1F6" } }],
-};
+  layers: [{ id: "ground", type: "background", paint: { "background-color": colour("--ground") } }],
+});
 
 /** Swaps to the plain style if the base style never arrives, and calls `onReady` once the map has loaded. */
 export function watchMap(map: MapLibreMap, onReady: () => void) {
@@ -63,7 +66,7 @@ export function watchMap(map: MapLibreMap, onReady: () => void) {
   map.on("error", () => {
     if (styleArrived) return; // a failed tile later on leaves our layers drawn
     styleArrived = true;
-    map.setStyle(PLAIN_STYLE);
+    map.setStyle(plainStyle());
   });
   map.once("load", onReady);
 }
@@ -74,7 +77,13 @@ function stripsGeoJSON(reports: Report[]) {
   return collection(
     reports.flatMap((r) =>
       r.strip
-        ? [{ type: "Feature" as const, properties: { faded: r.status === "unchecked" }, geometry: r.strip.polygon }]
+        ? [
+            {
+              type: "Feature" as const,
+              properties: { id: r.id, faded: r.status === "unchecked" },
+              geometry: r.strip.polygon,
+            },
+          ]
         : [],
     ),
   );
@@ -84,14 +93,14 @@ export function hitsGeoJSON(stretches: MapStretch[]) {
   return collection(stretches.map((s) => ({ type: "Feature" as const, properties: { id: s.id }, geometry: s.lines })));
 }
 
-/** Fine diagonal kite-yellow threads on a clear background, used as the strip fill. */
+/** Fine diagonal kite-yellow threads on a transparent background, used as the strip fill. */
 function threadPattern(): ImageData {
   const size = 12;
   const c = document.createElement("canvas");
   c.width = size;
   c.height = size;
   const g = c.getContext("2d") as CanvasRenderingContext2D;
-  g.strokeStyle = "#FFB000";
+  g.strokeStyle = colour("--string");
   g.lineWidth = 2;
   for (const o of [-size, 0, size]) {
     g.beginPath();
@@ -102,10 +111,13 @@ function threadPattern(): ImageData {
   return g.getImageData(0, 0, size, size);
 }
 
-/** The strip grows out from the pin once, in the wind direction. */
-function sweep(map: MapLibreMap, strip: Strip, pin: [number, number]) {
+const STRIP_LAYERS = ["strips-fill", "strips-edge"];
+
+/** The strip grows out from the pin once, in the wind direction. The finished strip is already drawn, so reduced motion just skips this. */
+function sweep(map: MapLibreMap, strip: Strip, pin: [number, number], id: string) {
   const src = map.getSource("sweep") as GeoJSONSource | undefined;
   if (!src || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const l of STRIP_LAYERS) map.setFilter(l, ["!=", ["get", "id"], id]); // hide the finished strip while it grows
   const start = performance.now();
   const frame = (t: number) => {
     const k = Math.min(1, (t - start) / SWEEP_MS);
@@ -121,6 +133,7 @@ function sweep(map: MapLibreMap, strip: Strip, pin: [number, number]) {
       ),
     );
     if (k < 1) requestAnimationFrame(frame);
+    else for (const l of STRIP_LAYERS) map.setFilter(l, null);
   };
   requestAnimationFrame(frame);
 }
@@ -165,6 +178,34 @@ export function App() {
   const [level, setLevel] = useState<Level | null>(null);
   const [pic, setPic] = useState<Pic>({ state: "empty" });
   const [selected, setSelected] = useState<string | null>(null);
+  const [stretchSel, setStretchSel] = useState<string | null>(null);
+  // Reports that turned confirmed on the last refresh get a short highlight (DESIGN "Motion").
+  const lastStatus = useRef(new Map<string, string>());
+  const [justConfirmed, setJustConfirmed] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!data) return;
+    const was = lastStatus.current;
+    setJustConfirmed(
+      new Set(
+        data.reports
+          .filter((r) => r.status === "confirmed" && was.has(r.id) && was.get(r.id) !== "confirmed")
+          .map((r) => r.id),
+      ),
+    );
+    lastStatus.current = new Map(data.reports.map((r) => [r.id, r.status]));
+  }, [data]);
+
+  function showStretch(s: MapStretch) {
+    setStretchSel(s.id);
+    const pts = s.lines.coordinates.flat();
+    if (!pts.length) return;
+    const lons = pts.map((p) => p[0]);
+    const lats = pts.map((p) => p[1]);
+    mapRef.current?.fitBounds([Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], {
+      padding: 60,
+      maxZoom: 17,
+    });
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -200,28 +241,28 @@ export function App() {
         id: "strips-edge",
         type: "line",
         source: "strips",
-        paint: { "line-color": "#10233F", "line-width": 2, "line-opacity": ["case", ["get", "faded"], 0.45, 1] },
+        paint: { "line-color": colour("--ink"), "line-width": 2, "line-opacity": ["case", ["get", "faded"], 0.45, 1] },
       });
       map.addLayer({ id: "sweep-fill", type: "fill", source: "sweep", paint: { "fill-pattern": "thread" } });
       map.addLayer({
         id: "sweep-edge",
         type: "line",
         source: "sweep",
-        paint: { "line-color": "#10233F", "line-width": 2 },
+        paint: { "line-color": colour("--ink"), "line-width": 2 },
       });
       map.addLayer({
         id: "hits-casing",
         type: "line",
         source: "hits",
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#10233F", "line-width": 9 },
+        paint: { "line-color": colour("--ink"), "line-width": 9 },
       });
       map.addLayer({
         id: "hits",
         type: "line",
         source: "hits",
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#FFB000", "line-width": 4 },
+        paint: { "line-color": colour("--string"), "line-width": 4 },
       });
       map.addSource("pins", { type: "geojson", data: pinsGeoJSON([]) });
       map.addLayer({
@@ -231,8 +272,8 @@ export function App() {
         paint: {
           "circle-radius": ["case", ["get", "photo"], 11, 9],
           // Magenta means seen by people, yellow means estimated.
-          "circle-color": ["case", ["get", "photo"], "#B00E4F", "#FFB000"],
-          "circle-stroke-color": ["case", ["get", "photo"], "#FFFFFF", "#10233F"],
+          "circle-color": ["case", ["get", "photo"], colour("--seen"), colour("--string")],
+          "circle-stroke-color": ["case", ["get", "photo"], colour("--on-colour"), colour("--ink")],
           "circle-stroke-width": 3,
           "circle-opacity": ["case", ["get", "faded"], 0.45, 1],
           "circle-stroke-opacity": ["case", ["get", "faded"], 0.45, 1],
@@ -339,6 +380,7 @@ export function App() {
     setNearRoads(null);
     setRoadId("");
     setMode({ kind: "placing" });
+    mapRef.current?.getCanvas().focus(); // keyboard users move the map under the pin with the arrow keys
     locating.current = locate(true);
   }
 
@@ -402,7 +444,10 @@ export function App() {
           padding: 60,
           maxZoom: 17,
         });
-        sweep(map, report.strip, [report.lon, report.lat]);
+        (map.getSource("strips") as GeoJSONSource | undefined)?.setData(
+          stripsGeoJSON([...(data?.reports ?? []), report]),
+        );
+        sweep(map, report.strip, [report.lon, report.lat], report.id);
       }
       setMessage(report.wind?.source === "none" ? `Kite cut posted. ${WIND_UNKNOWN}` : "Kite cut posted");
       setMode({ kind: "idle" });
@@ -429,7 +474,7 @@ export function App() {
   return (
     <div className={mode.kind === "idle" ? "app" : "app placing"}>
       <header className="top">
-        <strong>Nagpur</strong>
+        <h1 className="title">Nagpur</h1>
         {space === "demo" && <span className="tag">Test post</span>}
         <span className="wind">{data ? windText(data.windStatus) : ""}</span>
       </header>
@@ -440,7 +485,7 @@ export function App() {
         {mode.kind !== "idle" && <div className="centre-pin" aria-hidden="true" />}
       </div>
 
-      <section className="list" aria-live="polite">
+      <section className="list" aria-live="polite" inert={mode.kind !== "idle"}>
         {offline && lastOk && <p className="status offline">Last updated at {istTime.format(lastOk)}. Trying again.</p>}
         {!data && !offline && <p className="status">Loading reports</p>}
         {!data && offline && <p className="status offline">Could not load reports. Trying again.</p>}
@@ -454,13 +499,18 @@ export function App() {
             </h2>
             <ul>
               {data.stretches.map((s) => (
-                <li key={s.id} className={`row ${s.reason}`}>
+                <li key={s.id} className={`row ${s.reason}${stretchSel === s.id ? " selected" : ""}`}>
                   <span className="bar" />
-                  <div>
+                  <button
+                    type="button"
+                    className="row-button"
+                    aria-pressed={stretchSel === s.id}
+                    onClick={() => showStretch(s)}
+                  >
                     <div className="name">{s.name}</div>
                     <div>{REASON_WORDS[s.reason]}</div>
                     <div className="muted">{ago(s.newestAt, data.serverTime)}</div>
-                  </div>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -469,7 +519,10 @@ export function App() {
         {reports.length > 0 && <h2 className="heading">Reports</h2>}
         <ul>
           {reports.map((r) => (
-            <li key={r.id} className={`row report ${r.type} ${r.status}`}>
+            <li
+              key={r.id}
+              className={`row report ${r.type} ${r.status}${justConfirmed.has(r.id) ? " just-confirmed" : ""}`}
+            >
               <span className="bar" />
               <button type="button" className="row-button" onClick={() => setSelected(r.id)}>
                 <div>
@@ -528,9 +581,10 @@ export function App() {
                 {pic.state === "empty" ? "Take or choose a photo" : "Change photo"}
               </label>
               {pic.state === "uploading" && (
-                <progress max={100} value={pic.percent} aria-label="Uploading photo">
-                  {pic.percent}%
-                </progress>
+                <>
+                  <progress max={100} value={pic.percent} aria-hidden="true" />
+                  <p className="muted">Uploading {pic.percent}%</p>
+                </>
               )}
               {pic.state === "failed" && (
                 <div>

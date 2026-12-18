@@ -1,0 +1,44 @@
+/* Design tokens from docs/DESIGN.md. The only place colour, type and spacing values live. */
+:root {
+  /* Colour */
+  --ground: #eaf1f6;
+  --sheet: #ffffff;
+  --ink: #10233f;
+  --muted: #4a5b70;
+  --line: #d5dde5; /* row dividers only, never text */
+  --string: #ffb000; /* estimated */
+  --seen: #b00e4f; /* seen by people */
+  --action: #1b4fa3;
+  --done: #0b6b4f; /* cleared by crew, crew screen only */
+  --on-colour: #ffffff;
+
+  /* Type: size / line height. Nothing under 15 px. */
+  --font: "Mukta", system-ui, sans-serif;
+  --title: 700 28px / 34px var(--font);
+  --stretch: 600 20px / 26px var(--font);
+  --body: 400 17px / 26px var(--font);
+  --small: 400 15px / 22px var(--font);
+  --rank-size: 40px;
+  --rank-line: 44px;
+
+  /* Space */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+
+  /* Shape */
+  --radius: 6px;
+  --target: 48px;
+  --bar: 6px;
+  --ring: 3px solid var(--ink);
+  --ring-gap: 2px;
+  --column: 360px;
+  --thumb: 72px;
+
+  /* Motion */
+  --slide-ms: 200ms;
+  --highlight-ms: 1200ms;
+}
