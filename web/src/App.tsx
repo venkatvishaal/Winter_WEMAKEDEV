@@ -320,7 +320,7 @@ export function App() {
   const reports = [...(data?.reports ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return (
-    <div className="app">
+    <div className={mode.kind === "idle" ? "app" : "app placing"}>
       <header className="top">
         <strong>Nagpur</strong>
         {space === "demo" && <span className="tag">Test post</span>}

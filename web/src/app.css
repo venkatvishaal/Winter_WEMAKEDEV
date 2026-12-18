@@ -23,6 +23,17 @@ body,
   height: 100%;
 }
 
+/* On a phone the road picker and height choice fill the bottom, so the avoid list steps aside and the map keeps room to move the pin. */
+@media (max-width: 819px) {
+  .app.placing {
+    grid-template: "top" auto "map" 1fr "actions" auto / 1fr;
+  }
+
+  .app.placing .list {
+    display: none;
+  }
+}
+
 .top {
   grid-area: top;
   display: flex;
