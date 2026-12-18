@@ -85,9 +85,11 @@ export async function postVote(event: ApiEvent, now: Date): Promise<Reply> {
   }
 
   const sk = `vote#${hash}`;
-  const prior = (await db.send(new GetCommand({ TableName: tableName(), Key: { pk: `V#${item.id}`, sk } }))).Item
-    ?.vote as string | undefined;
-  if (prior === v.vote) return fail(409, "already_voted", "This phone has already sent this");
+  const old = (await db.send(new GetCommand({ TableName: tableName(), Key: { pk: `V#${item.id}`, sk } }))).Item;
+  const prior = old?.vote as string | undefined;
+  // A gone vote at or before the last still was wiped by that reset, so it may be cast again (ISO strings compare in order).
+  const wiped = prior === "gone" && !!item.lastStillAt && String(old?.at) <= item.lastStillAt;
+  if (prior === v.vote && !wiped) return fail(409, "already_voted", "This phone has already sent this");
 
   const at = now.toISOString();
   const change: Change =

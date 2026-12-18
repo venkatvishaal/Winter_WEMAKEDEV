@@ -363,6 +363,17 @@ test("one vote per phone, the latest counts: gone then still, still then gone", 
   expect(two.status).toBe("gone");
 });
 
+test("a gone vote wiped by another phone's still may be cast again, once", async () => {
+  const id = await postedPhoto();
+  const [b, c] = [OTHER[0] ?? "", OTHER[1] ?? ""];
+  await act(id, "votes", b, { vote: "gone" });
+  await act(id, "votes", c, { vote: "still" });
+  const again = await act(id, "votes", b, { vote: "gone" });
+  expect(again.statusCode).toBe(200);
+  expect(JSON.parse(again.body).report).toMatchObject({ goneCount: 1, stillCount: 1 });
+  expect((await act(id, "votes", b, { vote: "gone" })).statusCode).toBe(409);
+});
+
 test("votes: unknown report is 404, bad vote is 400", async () => {
   await postedPhoto();
   expect((await act("20261219-01KCXXXXXXXXXXXXXXXXXXXXXX", "votes", OTHER[0] ?? "", { vote: "gone" })).statusCode).toBe(
