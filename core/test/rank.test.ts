@@ -103,12 +103,19 @@ test("same-name stretches that share a report merge into one row", () => {
 });
 
 test("a later piece that links two same-name rows joins them into the first", () => {
-  const merged = mergeSameName([
-    piece("a", "wind_strip", ["r1"], 10),
-    piece("b", "wind_strip", ["r2"], 10),
-    piece("c", "wind_strip", ["r1", "r2"], 10),
-  ]);
-  expect(merged.map((s) => [s.id, s.reportIds])).toEqual([["a", ["r1", "r2"]]]);
+  // `lines` stands in for the map lines /map merges with `combine`: every merged piece must reach the kept row.
+  const withLines = (p: RankedStretch) => ({ ...p, lines: [p.id] });
+  const merged = mergeSameName(
+    [
+      withLines(piece("a", "wind_strip", ["r1"], 10)),
+      withLines(piece("b", "wind_strip", ["r2"], 10)),
+      withLines(piece("c", "wind_strip", ["r1", "r2"], 10)),
+    ],
+    (into, from) => {
+      into.lines = [...into.lines, ...from.lines];
+    },
+  );
+  expect(merged.map((s) => [s.id, s.reportIds, s.lines])).toEqual([["a", ["r1", "r2"], ["a", "b", "c"]]]);
 });
 
 test("same-name pieces from unrelated cuts stay apart and do not outrank a flyover with one report", () => {

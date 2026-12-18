@@ -333,9 +333,9 @@ export function App() {
       </div>
 
       <section className="list" aria-live="polite">
-        {offline && lastOk && <p className="status">Last updated at {istTime.format(lastOk)}. Trying again.</p>}
+        {offline && lastOk && <p className="status offline">Last updated at {istTime.format(lastOk)}. Trying again.</p>}
         {!data && !offline && <p className="status">Loading reports</p>}
-        {!data && offline && <p className="status">Could not load reports. Trying again.</p>}
+        {!data && offline && <p className="status offline">Could not load reports. Trying again.</p>}
         {data && reports.length === 0 && (
           <p className="status">No reports yet. This does not mean the road has no string.</p>
         )}

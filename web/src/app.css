@@ -23,13 +23,15 @@ body,
   height: 100%;
 }
 
-/* On a phone the road picker and height choice fill the bottom, so the avoid list steps aside and the map keeps room to move the pin. */
-@media (max-width: 819px) {
+/* On a phone the road picker and height choice fill the bottom, so the avoid list steps aside and the map keeps room to move the pin.
+   Only the offline notice stays, so the rider still knows the app is retrying. `width < 820px` leaves no gap at fractional widths. */
+@media (width < 820px) {
   .app.placing {
-    grid-template: "top" auto "map" 1fr "actions" auto / 1fr;
+    grid-template: "top" auto "map" 1fr "list" auto "actions" auto / 1fr;
   }
 
-  .app.placing .list {
+  .app.placing .list > :not(.offline),
+  .app.placing .list:not(:has(.offline)) {
     display: none;
   }
 }
