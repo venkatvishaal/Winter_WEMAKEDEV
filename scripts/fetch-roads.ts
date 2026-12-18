@@ -14,10 +14,11 @@ interface Way {
   geometry?: { lat: number; lon: number }[];
 }
 
-const CACHE = "data/.cache/overpass.json";
+// Every road a two-wheeler can use, down to small streets and lanes; leaves out footways, tracks, parking aisles and driveways.
+const CACHE = "data/.cache/overpass-all-roads.json";
 const OUT = "data/roads.json";
 const QUERY =
-  '[out:json][timeout:90];way["highway"~"^(motorway|trunk|primary|secondary|tertiary)$"](21.05,78.98,21.22,79.18);out tags geom;';
+  '[out:json][timeout:180];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|unclassified|residential|living_street|service|road)$"]["service"!~"^(parking_aisle|driveway|drive-through)$"]["access"!~"^(private|no)$"](21.05,78.98,21.22,79.18);out tags geom;';
 
 // Name match on bridge ways, after osmWayIds. Spellings as OSM writes them (Bazar, Mahdibagh, Ram Jhula).
 const KEYWORDS: Record<string, string[]> = {

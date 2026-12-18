@@ -68,6 +68,7 @@ Resources:
     Properties:
       CodeUri: dist/ # bundled by `npm run build -w api`
       Handler: api.handler
+      MemorySize: 1024 # more CPU to parse the 12 MB road list on a cold start; still per-request billing
       Environment:
         Variables:
           TABLE_NAME: !Ref Table

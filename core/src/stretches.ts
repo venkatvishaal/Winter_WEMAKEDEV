@@ -19,11 +19,22 @@ function bbox(points: [number, number][]): Box {
   return b;
 }
 
+// Road segments never change after load, so each box is worked out once (same answer, no state that matters).
+const boxes = new WeakMap<[number, number][], Box>();
+function segBox(coords: [number, number][]): Box {
+  let b = boxes.get(coords);
+  if (!b) {
+    b = bbox(coords);
+    boxes.set(coords, b);
+  }
+  return b;
+}
+
 /** Segments that touch or cross the polygon. Bounding box first, so most of the city is skipped cheaply. */
 export function segmentsHit(polygon: GeoPolygon, segments: RoadSegment[]): RoadSegment[] {
   const p = bbox(polygon.coordinates[0] ?? []);
   return segments.filter((s) => {
-    const b = bbox(s.coords);
+    const b = segBox(s.coords);
     if (b[0] > p[2] || b[2] < p[0] || b[1] > p[3] || b[3] < p[1]) return false;
     return booleanIntersects(lineString(s.coords), polygon);
   });
@@ -71,7 +82,7 @@ export function nearbyStretches(lat: number, lon: number, segments: RoadSegment[
   const best = new Map<string, NearRoad>();
   for (const s of segments) {
     if (s.name === UNNAMED) continue;
-    const b = bbox(s.coords);
+    const b = segBox(s.coords);
     if (b[0] > lon + dLon || b[2] < lon - dLon || b[1] > lat + dLat || b[3] < lat - dLat) continue;
     const d = distanceToLineM(lat, lon, s.coords);
     const prev = best.get(s.stretchId);
