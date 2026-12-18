@@ -9,6 +9,8 @@ setWorkerUrl(workerUrl);
 
 const NAGPUR: [number, number] = [79.0882, 21.1458];
 const POLL_MS = 4000;
+const LOCATION_NEEDED = "Turn on location to post. The pin must be within 1 km of your phone.";
+type Device = CutInput["device"];
 const space: Space = new URLSearchParams(location.search).get("space") === "demo" ? "demo" : "live";
 
 const istTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
@@ -34,7 +36,7 @@ type Mode = { kind: "idle" } | { kind: "placing" } | { kind: "posting" };
 export function App() {
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
-  const deviceLoc = useRef<CutInput["device"]>(undefined);
+  const locating = useRef<Promise<Device>>(Promise.resolve(undefined));
   const [data, setData] = useState<MapReply | null>(null);
   const [lastOk, setLastOk] = useState<Date | null>(null);
   const [offline, setOffline] = useState(false);
@@ -104,21 +106,29 @@ export function App() {
     src?.setData(pinsGeoJSON(data?.reports ?? []));
   }, [data]);
 
+  // Resolves with the phone's location, or undefined if it is off or slow. Never rejects.
+  function locate(flyTo: boolean): Promise<Device> {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) return resolve(undefined);
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          if (flyTo && space === "live")
+            mapRef.current?.flyTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 16 });
+          resolve({ lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy });
+        },
+        () => {
+          if (space === "live") setMessage(LOCATION_NEEDED);
+          resolve(undefined);
+        },
+        { enableHighAccuracy: true, timeout: 8000 },
+      );
+    });
+  }
+
   function startPlacing() {
     setMessage(null);
     setMode({ kind: "placing" });
-    // Move to the phone's location if allowed. If not, the rider moves the map by hand.
-    navigator.geolocation?.getCurrentPosition(
-      (p) => {
-        deviceLoc.current = { lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy };
-        if (space === "live") mapRef.current?.flyTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 16 });
-      },
-      () => {
-        deviceLoc.current = undefined;
-        if (space === "live") setMessage("Location is off. Move the map so the pin sits where the kite was cut.");
-      },
-      { enableHighAccuracy: true, timeout: 8000 },
-    );
+    locating.current = locate(true);
   }
 
   async function post() {
@@ -126,8 +136,16 @@ export function App() {
     if (!map) return;
     const c = map.getCenter();
     setMode({ kind: "posting" });
+    // Live posts need the phone's location (the API refuses them without it), so wait for it and ask again once.
+    let device = await locating.current;
+    if (space === "live" && !device) device = await locate(false);
+    if (space === "live" && !device) {
+      setMessage(LOCATION_NEEDED);
+      setMode({ kind: "placing" });
+      return;
+    }
     try {
-      await postCut({ space, lat: c.lat, lon: c.lng, device: deviceLoc.current });
+      await postCut({ space, lat: c.lat, lon: c.lng, device });
       setMessage("Kite cut posted");
       setMode({ kind: "idle" });
       await refresh();
