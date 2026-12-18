@@ -4,7 +4,7 @@ A cut kite can drop glass-coated string (manja) across a road at neck height. Ri
 
 <!-- Phase 08: add the YouTube link here -->
 Live: https://main.d1i5k9uisd1jns.amplifyapp.com (add `?space=demo` for test posts)
-<!-- Phase 06: add one screenshot of the strip falling across a flyover -->
+![A kite cut pin with its wind strip falling across Sakkardara flyover, which is on the avoid list. Test posts in the demo space](docs/img/strip.jpg)
 
 ## The problem
 
@@ -21,7 +21,34 @@ Live: https://main.d1i5k9uisd1jns.amplifyapp.com (add `?space=demo` for test pos
 
 The diagram is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-<!-- Phase 07: copy the component diagram here and add measured results: drop test hits out of 10, and seconds from post to second phone -->
+```mermaid
+flowchart LR
+  P[Phone browser] -->|static files| A[Amplify Hosting]
+  P -->|JSON| G[API Gateway HTTP API]
+  P -->|photo, signed form| S[(S3 photos, private)]
+  P -->|map tiles| T[OpenFreeMap]
+  G --> L[Lambda ApiFunction]
+  L --> D[(DynamoDB ManjaWatch)]
+  L --> S
+  L --> K[SSM Parameter Store]
+  E[EventBridge Scheduler, every 15 min] --> W[Lambda WindFunction]
+  W --> O[Open-Meteo forecast]
+  L -->|only if saved wind is missing or elsewhere| O
+  W --> D
+```
+
+## The strip
+
+Drift = wind speed x drop height / fall speed (2 m/s, a starting guess). The strip runs 1.5 x the drift downwind, 20 degrees either side (35 in light wind), plus 15 m around the pin. In calm or unknown wind it is a circle. All of it lives in [core/src/strip.ts](core/src/strip.ts).
+
+## Measured results
+
+| What | Result |
+|---|---|
+| Drop test: landings inside the strip | Not run yet. The strip has not been tested against real drops. `npm run score:drops` scores `data/drop-test.csv` once it exists |
+| Seconds from post to the second phone | Not measured on two real phones yet. The map polls every 4 seconds |
+| Unit tests (`npm test`) | 84 passing in 11 files, 19 December 2026 |
+| Browser test (`npm run e2e`, 400 x 800, live API) | Places a pin upwind of Sadar flyover from the live wind, posts, and finds the flyover in the avoid list |
 
 ## Where AWS fits
 
@@ -36,7 +63,21 @@ The diagram is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Amplify Hosting | The web app |
 | SAM | The whole backend as one template |
 
-<!-- Phase 07: add setup steps tested on a clean machine -->
+## Run it
+
+Needs Node.js 24. The web app runs against the live API with no AWS account:
+
+```bash
+git clone <this repo> && cd <repo folder>
+npm ci
+npm test
+cp .env.example web/.env.local   # set VITE_API_URL=https://iv9ze22a03.execute-api.ap-southeast-2.amazonaws.com
+npm run dev                      # open the printed address with ?space=demo
+```
+
+Deploying your own copy needs the AWS CLI, SAM CLI and an AWS account: `bash scripts/put-secrets.sh`, then `npm run deploy:api` and `npm run deploy:web`. It runs in `ap-southeast-2` as stack `manja-watch`.
+
+Other commands: `npm run typecheck`, `npm run lint`, `npm run e2e`, `npm run smoke`, `npm run strip -- --lat 21.1458 --lon 79.0882 --wind 3 --from 270 --height 10 --margin 0`, `npm run seed:demo -- --photo thread.jpg`, `npm run demo:reset`.
 
 ## Limits
 
@@ -49,4 +90,14 @@ The diagram is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Wind: [Open-Meteo](https://open-meteo.com/), CC BY 4.0. Roads: OpenStreetMap contributors, ODbL. Map: OpenFreeMap, OpenMapTiles.
 
-<!-- Phase 07: add team, licence (MIT) and the AI tools from docs/AI_USAGE.md -->
+## Team
+
+- [Venkatvishaal09](https://github.com/Venkatvishaal09)
+
+## AI tools
+
+Claude for idea research and planning. Claude Code for writing the code, tests, scripts and docs in every phase, with each phase reviewed by a person before the next. The full list is in the [writeup](docs/WRITEUP.md).
+
+## Licence
+
+[MIT](LICENSE)

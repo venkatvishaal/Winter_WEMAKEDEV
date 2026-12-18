@@ -21,8 +21,9 @@
     "smoke": "tsx scripts/smoke.ts",
     "strip": "tsx scripts/strip.ts",
     "e2e": "playwright test",
-    "seed:demo": "node -e \"console.log('Added in phase 07');process.exit(1)\"",
-    "demo:reset": "node -e \"console.log('Added in phase 07');process.exit(1)\""
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "demo:reset": "tsx scripts/demo-reset.ts",
+    "score:drops": "tsx scripts/score-drops.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
