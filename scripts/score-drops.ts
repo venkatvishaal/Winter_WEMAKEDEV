@@ -50,6 +50,10 @@ export function scoreDrops(csv: string): DropScore[] {
       };
       const heightM = n(2, "height_m");
       const fallS = n(5, "fall_s");
+      if (fallS <= 0) throw new Error(`Row ${i + 2}: fall_s must be above 0`);
+      const insideCell = (cells[8] ?? "").toLowerCase();
+      if (!["yes", "no", "true", "false", "1", "0", "inside", "outside"].includes(insideCell))
+        throw new Error(`Row ${i + 2}: inside must be yes or no`);
       const landedM = n(6, "landed_m");
       const bearing = n(7, "landed_bearing_deg");
       const strip = computeStrip({
@@ -70,7 +74,7 @@ export function scoreDrops(csv: string): DropScore[] {
       return {
         drop: cells[0] ?? String(i + 1),
         inside,
-        recorded: /^(true|yes|1|inside)$/i.test(cells[8] ?? ""),
+        recorded: ["yes", "true", "1", "inside"].includes(insideCell),
         missM,
         fallMs: heightM / fallS,
       };

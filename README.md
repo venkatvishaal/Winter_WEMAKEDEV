@@ -47,7 +47,7 @@ Drift = wind speed x drop height / fall speed (2 m/s, a starting guess). The str
 |---|---|
 | Drop test: landings inside the strip | Not run yet. The strip has not been tested against real drops. `npm run score:drops` scores `data/drop-test.csv` once it exists |
 | Seconds from post to the second phone | Not measured on two real phones yet. The map polls every 4 seconds |
-| Unit tests (`npm test`) | 84 passing in 11 files, 19 December 2026 |
+| Unit tests (`npm test`) | 85 passing in 11 files, 19 December 2026 |
 | Browser test (`npm run e2e`, 400 x 800, live API) | Places a pin upwind of Sadar flyover from the live wind, posts, and finds the flyover in the avoid list |
 
 ## Where AWS fits
@@ -89,6 +89,8 @@ Other commands: `npm run typecheck`, `npm run lint`, `npm run e2e`, `npm run smo
 ## Data credits
 
 Wind: [Open-Meteo](https://open-meteo.com/), CC BY 4.0. Roads: OpenStreetMap contributors, ODbL. Map: OpenFreeMap, OpenMapTiles.
+
+Libraries: React, MapLibre GL JS, Turf, AWS SDK for JavaScript v3, zod, ulid and the Mukta font (Fontsource), each under its own open-source licence. Built with Vite, Vitest, Playwright and Biome.
 
 ## Team
 

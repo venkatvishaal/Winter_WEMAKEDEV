@@ -24,3 +24,9 @@ test("scores sample drops: inside, misses with distance, fall speed, and rows th
 test("refuses a file with the wrong columns", () => {
   expect(() => scoreDrops("drop,height\n1,10")).toThrow(/Expected columns/);
 });
+
+test("refuses a zero fall time and a blank inside cell", () => {
+  const head = SAMPLE.split("\n")[0];
+  expect(() => scoreDrops(`${head}\n1,16:00,10,3,270,0,15,90,yes`)).toThrow(/fall_s must be above 0/);
+  expect(() => scoreDrops(`${head}\n1,16:00,10,3,270,5,15,90,`)).toThrow(/inside must be yes or no/);
+});

@@ -8,7 +8,20 @@ if (process.argv.slice(2).some((a) => /live/i.test(a))) {
 }
 const region = process.env.AWS_REGION ?? "ap-southeast-2";
 const TABLE = "ManjaWatch";
-const bucket = process.env.PHOTO_BUCKET ?? "manja-watch-photobucket-s74yvr0rneiz";
+const bucket =
+  process.env.PHOTO_BUCKET ??
+  JSON.parse(
+    execFileSync("aws", [
+      "cloudformation",
+      "describe-stack-resource",
+      "--stack-name",
+      "manja-watch",
+      "--logical-resource-id",
+      "PhotoBucket",
+      "--region",
+      region,
+    ]).toString(),
+  ).StackResourceDetail.PhysicalResourceId;
 const ddb = (...args: string[]) =>
   JSON.parse(execFileSync("aws", ["dynamodb", ...args, "--region", region], { maxBuffer: 1 << 28 }).toString() || "{}");
 type Key = { pk: { S: string }; sk: { S: string } };
@@ -26,7 +39,8 @@ const reportsIn = (space: string): Key[] =>
     "pk, sk",
   ).Items;
 
-const liveBefore = reportsIn("live").length;
+const keyList = (keys: Key[]) => keys.map((k) => `${k.pk.S}|${k.sk.S}`).sort();
+const liveBefore = keyList(reportsIn("live"));
 const demo = reportsIn("demo");
 let votes = 0;
 for (const key of demo) {
@@ -47,7 +61,10 @@ for (const key of demo) {
   ddb("delete-item", "--table-name", TABLE, "--key", JSON.stringify(key));
 }
 execFileSync("aws", ["s3", "rm", `s3://${bucket}/demo/`, "--recursive", "--region", region, "--only-show-errors"]);
-const liveAfter = reportsIn("live").length;
+const liveAfter = keyList(reportsIn("live"));
 console.log(`deleted ${demo.length} demo posts, ${votes} votes or flags, and the demo photos`);
-console.log(`live posts before ${liveBefore}, after ${liveAfter}`);
-if (liveAfter < liveBefore) process.exit(1);
+const liveSame = liveAfter.length === liveBefore.length && liveAfter.every((k, i) => k === liveBefore[i]);
+console.log(
+  `live posts before ${liveBefore.length}, after ${liveAfter.length}, ${liveSame ? "same keys" : "KEYS DIFFER"}`,
+);
+if (!liveSame) process.exit(1);
