@@ -2,13 +2,15 @@
 
 A cut kite can drop glass-coated string (manja) across a road at neck height. Riders cannot see it in time, and road crews do not know which flyover to check first. Manja Watch estimates where the string may fall, warns riders, and tells crews where to look.
 
-<!-- Phase 08: add the YouTube link here -->
+Demo video (2:48): https://youtu.be/8u2m-cj49a4
 Live: https://main.d1i5k9uisd1jns.amplifyapp.com (add `?space=demo` for test posts)
 ![A kite cut pin with its wind strip falling across Sakkardara flyover, which is on the avoid list. Test posts in the demo space](docs/img/strip.jpg)
 
 ## The problem
 
 - Surat lost four people to kite-string accidents on 14 January 2026 ([Bombay Samachar](https://english.bombaysamachar.com/gujarat/surat-kite-string-kills-4-father-mother-and-daughter-fell-from-bridge-young-man-died-as-string-slit-neck/?amp=1)).
+- Across Gujarat that day, 108 Emergency Medical Services handled 5,897 cases, 33 per cent more than a normal day ([PTI via News Arena India](https://newsarenaindia.com/states/four-dead-emergency-calls-surge-during-uttarayan-in-gujarat/67503)).
+- Three days earlier in Indore, banned Chinese manja cut the throats of two riders on bridges, and one died ([Free Press Journal](https://www.freepressjournal.in/indore/indore-news-despite-ban-chinese-manjha-slits-throats-of-two-bikers-one-dies)).
 - Nagpur closed 15 flyovers from 6 AM to 6 PM that day ([The Live Nagpur](https://thelivenagpur.com/2026/01/14/15-flyovers-across-nagpur-to-remain-closed-today/)). The closures caused heavy congestion ([The Hitavada](https://www.thehitavada.com/Encyc/2026/1/15/closure-of-fly-overs-on-makar-sankranti-causes-widespread-traffic-congestion.html)).
 
 ## How it works
@@ -46,7 +48,7 @@ Drift = wind speed x drop height / fall speed (2 m/s, a starting guess). The str
 | What | Result |
 |---|---|
 | Drop test: landings inside the strip | Not run yet. The strip has not been tested against real drops. `npm run score:drops` scores `data/drop-test.csv` once it exists |
-| Seconds from post to the second phone | Not measured on two real phones yet. The map polls every 4 seconds |
+| Seconds from post to the second phone | Not measured on two real phones yet. In two browser windows on one laptop, against the live site, the post showed up after 2.4, 3.3 and 4.2 seconds (3 runs, 19 December). The map polls every 4 seconds |
 | Unit tests (`npm test`) | 85 passing in 11 files, 19 December 2026 |
 | Browser test (`npm run e2e`, 400 x 800, live API) | Places a pin upwind of Sadar flyover from the live wind, posts, and finds the flyover in the avoid list |
 
@@ -94,12 +96,7 @@ Libraries: React, MapLibre GL JS, Turf, AWS SDK for JavaScript v3, zod, ulid and
 
 ## Team
 
-- [Venkatvishaal09](https://github.com/Venkatvishaal09)
-
-## AI tools
-
-Claude for idea research and planning. Claude Code for writing the code, tests, scripts and docs in every phase, with each phase reviewed by a person before the next. The full list is in the [writeup](docs/WRITEUP.md).
-
+- [venkatvishaal](https://github.com/venkatvishaal)
 ## Licence
 
 [MIT](LICENSE)
