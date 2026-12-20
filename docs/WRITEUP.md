@@ -41,8 +41,3 @@ Nothing is billed by the hour.
 - Thin string may not show in a photo.
 - A determined person can still post fakes or dismiss real reports, though crews still see dismissed reports.
 - Nagpur only. It does not replace a neck guard or a police closure.
-
-## AI tools used
-
-- **Claude**: idea research, the product plan and the phase-by-phase build kit.
-- **Claude Code**: wrote the code, tests, scripts and docs in every phase. A person approved each phase before the next.
